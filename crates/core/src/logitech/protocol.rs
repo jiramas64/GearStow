@@ -51,6 +51,14 @@ pub mod q {
     pub const BATTERY_VOLTAGE: Query = query(0x1001, 0);
     pub const UNIFIED_BATTERY_CAPS: Query = query(0x1004, 0);
     pub const UNIFIED_BATTERY: Query = query(0x1004, 1);
+    /// 割り当てを変えられるボタンの数、種類、今の届け方。
+    pub const CONTROL_COUNT: Query = query(0x1b04, 0);
+    pub const CONTROL_INFO: Query = query(0x1b04, 1);
+    pub const CONTROL_REPORTING: Query = query(0x1b04, 2);
+    pub const WHEEL_CAPS: Query = query(0x2121, 0);
+    pub const WHEEL_MODE: Query = query(0x2121, 1);
+    pub const THUMB_WHEEL_INFO: Query = query(0x2150, 0);
+    pub const THUMB_WHEEL_STATUS: Query = query(0x2150, 1);
     pub const DPI_LIST: Query = query(0x2201, 1);
     pub const DPI: Query = query(0x2201, 2);
     pub const RATE_LIST: Query = query(0x8060, 0);
@@ -69,6 +77,7 @@ pub struct Command(Query);
 pub mod c {
     use super::{Command, query};
 
+    pub(super) const SET_CONTROL_REPORTING: Command = Command(query(0x1b04, 3));
     pub const SET_CURRENT_PROFILE: Command = Command(query(0x8100, 3));
     pub(super) const MEMORY_START: Command = Command(query(0x8100, 6));
     pub(super) const MEMORY_DATA: Command = Command(query(0x8100, 7));
@@ -77,6 +86,38 @@ pub mod c {
 }
 
 pub type Params = [u8; PARAMS];
+
+/// ボタンの操作の届け方。電源を切ると `Standard` に戻る。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    /// 普通のマウスとして動く。
+    Standard,
+    /// 押したことを通知で受け取る。普段の動作はしなくなる。
+    Notify,
+    /// 押している間の動きも受け取る。その間カーソルは動かない。
+    NotifyWithMotion,
+}
+
+impl Delivery {
+    /// 1 ビットおきに「値」と「値を変えるか」が並ぶ。電源を切っても残す設定
+    /// (0x04 と 0x08) には触れない。
+    fn bits(self) -> u8 {
+        match self {
+            Self::Standard => 0x22,
+            Self::Notify => 0x23,
+            Self::NotifyWithMotion => 0x33,
+        }
+    }
+}
+
+/// マウスが自発的に送る通知。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Notification {
+    /// 機能の番号 ([`Link::feature_number`])。
+    pub feature: u8,
+    pub event: u8,
+    pub params: Params,
+}
 
 pub struct Link {
     long: Box<dyn Channel>,
@@ -135,6 +176,37 @@ impl Link {
             return Err(Error::Unsupported("HID++ の機能"));
         }
         self.exchange(index, command.0.function, params, 1, WRITE_TIMEOUT)
+    }
+
+    /// 通知の [`Notification::feature`] と比べるための番号。非対応なら 0。
+    pub fn feature_number(&mut self, feature: u16) -> Result<u8> {
+        self.feature_index(feature)
+    }
+
+    /// ボタン `control` の届け方を、電源を切るまでの間だけ変える。
+    pub fn set_delivery(&mut self, control: u16, delivery: Delivery) -> Result<()> {
+        let [a, b] = control.to_be_bytes();
+        // 最後の 2 バイトの 0 は「置き換え先は変えない」
+        let params = [a, b, delivery.bits(), 0, 0];
+        self.command(c::SET_CONTROL_REPORTING, &params)?;
+        Ok(())
+    }
+
+    /// このマウスからの通知を待つ。
+    pub fn next_notification(&mut self, timeout: Duration) -> Result<Option<Notification>> {
+        let mut buf = [0u8; 64];
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if let Some(n) = self.long.read(&mut buf, left)?
+                && let Some(notification) = parse_notification(self.index, &buf[..n])
+            {
+                return Ok(Some(notification));
+            }
+            if left.is_zero() {
+                return Ok(None);
+            }
+        }
     }
 
     pub fn read_sector(&mut self, sector: u16, size: u16) -> Result<Vec<u8>> {
@@ -309,6 +381,24 @@ fn read_receiver<'a>(
     Err(Error::Timeout(PAIRING))
 }
 
+fn parse_notification(index: u8, report: &[u8]) -> Option<Notification> {
+    match *report {
+        // 下位 4 ビットは要求したソフトの番号。通知では 0
+        [LONG_ID, i, feature, call, ref rest @ ..]
+            if i == index && call & 0x0f == 0 && feature < 0x80 && rest.len() >= PARAMS =>
+        {
+            let mut params = [0; PARAMS];
+            params.copy_from_slice(&rest[..PARAMS]);
+            Some(Notification {
+                feature,
+                event: call >> 4,
+                params,
+            })
+        }
+        _ => None,
+    }
+}
+
 /// `request` への応答なら解釈する。無関係なレポートは `None`。
 fn parse(request: &[u8; LONG_LEN], reply: &[u8]) -> Option<Result<Params>> {
     let (&[id, index, kind, a, b, ..], [_, want_index, feature, call, ..]) = (reply, *request)
@@ -359,6 +449,33 @@ mod tests {
         assert!(parse(&req, &[0x11, 1, 0x06, 0x1d, 80, 8]).is_none());
         assert!(parse(&req, &[0x11, 2, 0x06, 0x1b, 80, 8]).is_none());
         assert!(parse(&req, &[0x11, 1]).is_none());
+    }
+
+    #[test]
+    fn recognises_notifications() {
+        let mut report = request(0x08, 0x10);
+        report[4..6].copy_from_slice(&[0xff, 0xfe]);
+        let n = parse_notification(1, &report).unwrap();
+        assert_eq!(
+            (n.feature, n.event, &n.params[..2]),
+            (8, 1, &[0xff, 0xfe][..])
+        );
+        // 別のマウス、要求への応答、HID++ 1.0 のエラー、短すぎるもの
+        assert!(parse_notification(2, &report).is_none());
+        assert!(parse_notification(1, &request(0x08, 0x1b)).is_none());
+        assert!(parse_notification(1, &request(0x8f, 0x10)).is_none());
+        assert!(parse_notification(1, &report[..8]).is_none());
+    }
+
+    #[test]
+    fn delivery_never_touches_the_persistent_bits() {
+        for d in [
+            Delivery::Standard,
+            Delivery::Notify,
+            Delivery::NotifyWithMotion,
+        ] {
+            assert_eq!(d.bits() & 0x0c, 0);
+        }
     }
 
     #[test]
