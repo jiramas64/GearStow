@@ -163,7 +163,7 @@ DPI = (下位 + 基準 + 256 × page) × 刻み
 ## 未知の機種を調べる
 
 ```powershell
-.\build.ps1 run -p rustpulsar-core --example probe
+.\build.ps1 run -p gearstow-core --example probe
 ```
 
 読み取り系のコマンドだけを送り、応答とメモリを表示する。

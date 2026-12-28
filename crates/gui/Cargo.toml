@@ -1,5 +1,5 @@
 [package]
-name = "rustpulsar-gui"
+name = "gearstow-gui"
 description = "ゲーミングマウスと磁気スイッチキーボードの設定ツール (画面)"
 build = "../../packaging/windows/resource.rs"
 version.workspace = true
@@ -10,11 +10,11 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "rpulsar-gui"
+name = "gearstow-gui"
 path = "src/main.rs"
 
 [dependencies]
-rustpulsar-core.workspace = true
+gearstow-core.workspace = true
 eframe = { version = "0.38", default-features = false, features = [
     "accesskit",
     "clipboard",

@@ -1,9 +1,9 @@
-//! `rpulsar keyboard` 以下のコマンド。
+//! `gearstow keyboard` 以下のコマンド。
 
 use crate::{Result, Switch};
 use clap::{Args, Subcommand};
-use rustpulsar_core::Access;
-use rustpulsar_core::keyboard::{
+use gearstow_core::Access;
+use gearstow_core::keyboard::{
     Backup, KeyTrigger, KeyboardSession, Travel, TriggerSettings, discover_keyboards,
 };
 use serde::Serialize;
@@ -190,7 +190,7 @@ fn open(number: Option<usize>) -> Result<KeyboardSession> {
 }
 
 const ENABLE_HINT: &str = "ベータ対応の機種です。表示が公式ドライバーと同じ値かを確かめてから、\
-     rpulsar keyboard enable-beta で書き込みを有効にしてください";
+     gearstow keyboard enable-beta で書き込みを有効にしてください";
 
 /// キー数に比例して時間がかかるので、多いときは先に知らせる。
 fn write(session: &mut KeyboardSession, keys: &[KeyTrigger]) -> Result<()> {
@@ -221,7 +221,7 @@ fn show(session: &KeyboardSession, keys: &[KeyTrigger], each: bool, json: bool) 
     if json {
         #[derive(Serialize)]
         struct Output<'a> {
-            device: &'a rustpulsar_core::DeviceInfo,
+            device: &'a gearstow_core::DeviceInfo,
             keys: &'a [KeyTrigger],
         }
         let out = Output { device: info, keys };
@@ -281,7 +281,7 @@ fn describe(s: &TriggerSettings) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustpulsar_core::keyboard::KeyMode;
+    use gearstow_core::keyboard::KeyMode;
 
     #[test]
     fn release_follows_actuation_unless_separated() {

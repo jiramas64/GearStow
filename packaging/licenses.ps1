@@ -33,7 +33,7 @@ foreach ($p in $packages.Values) {
 
 $line = '=' * 78
 $out = New-Object Text.StringBuilder
-[void]$out.Append("RustPulsar の実行ファイルに含まれる、またはビルドに使うライブラリとライセンス`n")
+[void]$out.Append("GearStow の実行ファイルに含まれる、またはビルドに使うライブラリとライセンス`n")
 foreach ($entry in $texts.GetEnumerator() | Sort-Object { $_.Value.Min }, { $_.Key }) {
     [void]$out.Append("`n$line`n$($entry.Value -join "`n")`n$line`n`n$($entry.Key)`n")
 }

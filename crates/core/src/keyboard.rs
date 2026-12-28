@@ -45,7 +45,7 @@ pub struct KeyboardDevice {
 }
 
 impl KeyboardDevice {
-    /// 他の RustPulsar プロセスと排他しながら接続する。
+    /// 他の GearStow プロセスと排他しながら接続する。
     pub fn open(&self) -> Result<KeyboardSession> {
         let lock = DeviceLock::acquire(Duration::from_secs(5))?;
         let mut keyboard = self.driver.open(self)?;

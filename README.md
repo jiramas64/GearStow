@@ -1,7 +1,9 @@
-# RustPulsar
+# GearStow
 
-Pulsar のゲーミングマウスを、ブラウザを使わずに設定するツールです。
-電池残量の確認と設定変更を、CLI (`rpulsar`) と GUI (`rpulsar-gui`) の両方で行えます。
+ゲーミングマウスと磁気スイッチキーボードを、ブラウザを使わずに設定するツールです (旧名 RustPulsar)。
+設定は機器の本体に保存するので、常駐しません。
+Pulsar のマウスを中心に対応しています。
+電池残量の確認と設定変更を、CLI (`gearstow`) と GUI (`gearstow-gui`) の両方で行えます。
 Logitech G PRO X SUPERLIGHT の DPI とポーリングレートの変更、その他の Logitech マウスの電池残量などの表示もできます。
 Keychron Nape Pro (USB 接続) の DPI、ポーリングレート、レイヤーごとの割り当ても変更できます。
 磁気スイッチキーボード (Attack Shark R85 HE、MonsGeek FUN60 MAX) のラピッドトリガーなども調整できます。
@@ -90,10 +92,10 @@ GUI では「キーボード」の画面で、図の中のキーをクリック�
 設定はすぐに表示できます。変更するには、次の手順で書き込みを有効にします。
 
 1. 表示された値が、公式ドライバーの表示と同じか確かめる。違っていたら有効にしない
-2. GUI の「書き込みを有効にする」を押すか、`rpulsar keyboard enable-beta` を実行する
+2. GUI の「書き込みを有効にする」を押すか、`gearstow keyboard enable-beta` を実行する
 3. まず 1 キーだけ変えて、動作を確かめる
 
-有効にすると、先に元の設定が `%APPDATA%\RustPulsar\beta` (Linux では `~/.config/RustPulsar/beta`) に保存されます。戻すときは `rpulsar keyboard import` でそのファイルを指定してください。
+有効にすると、先に元の設定が `%APPDATA%\GearStow\beta` (Linux では `~/.config/GearStow/beta`) に保存されます。戻すときは `gearstow keyboard import` でそのファイルを指定してください。
 
 - 読めた値がスイッチの深さとしてありえない場合は、有効にできません
 - ファームウェアが 3.00 より古い機種と、設定の刻みが既知の規則に合わない 10 機種は、表示だけです
@@ -101,15 +103,15 @@ GUI では「キーボード」の画面で、図の中のキーをクリック�
 
 ## インストール
 
-配布ファイルは [Releases](https://github.com/jiramas64/RustPulsar/releases) にあります。どれも 64 ビットの x86 用です。
+配布ファイルは [Releases](https://github.com/jiramas64/GearStow/releases) にあります。どれも 64 ビットの x86 用です。
 
 | 環境 | ファイル | 入れ方 |
 |---|---|---|
-| Windows 10 / 11 | `RustPulsar-<版>-windows-x64-setup.exe` | 実行する。管理者権限は不要 |
-| 同上 (インストールしない) | `RustPulsar-<版>-windows-x64.zip` | 展開して `rpulsar-gui.exe` を実行する |
-| Debian 12 以降、Ubuntu 22.04 以降など | `rustpulsar_<版>_amd64.deb` | `sudo apt install ./rustpulsar_<版>_amd64.deb` |
-| Arch Linux 系 | `rustpulsar-<版>-1-x86_64.pkg.tar.zst` | `sudo pacman -U rustpulsar-<版>-1-x86_64.pkg.tar.zst` |
-| その他の Linux | `RustPulsar-<版>-x86_64.AppImage` | 下記 |
+| Windows 10 / 11 | `GearStow-<版>-windows-x64-setup.exe` | 実行する。管理者権限は不要 |
+| 同上 (インストールしない) | `GearStow-<版>-windows-x64.zip` | 展開して `gearstow-gui.exe` を実行する |
+| Debian 12 以降、Ubuntu 22.04 以降など | `gearstow_<版>_amd64.deb` | `sudo apt install ./gearstow_<版>_amd64.deb` |
+| Arch Linux 系 | `gearstow-<版>-1-x86_64.pkg.tar.zst` | `sudo pacman -U gearstow-<版>-1-x86_64.pkg.tar.zst` |
+| その他の Linux | `GearStow-<版>-x86_64.AppImage` | 下記 |
 
 Windows の実行ファイルには署名が無いため、初回に SmartScreen の警告が出ることがあります。
 
@@ -118,13 +120,13 @@ Windows の実行ファイルには署名が無いため、初回に SmartScreen
 AppImage では、機器を使う権限の設定を 1 度だけ手で入れます。deb と Arch のパッケージには含まれています。
 
 ```sh
-sudo cp 70-rustpulsar.rules /etc/udev/rules.d/
+sudo cp 70-gearstow.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=hidraw
 
-chmod +x RustPulsar-*.AppImage
-./RustPulsar-*.AppImage                # 画面を開く
-./RustPulsar-*.AppImage cli battery    # コマンドとして使う
+chmod +x GearStow-*.AppImage
+./GearStow-*.AppImage                # 画面を開く
+./GearStow-*.AppImage cli battery    # コマンドとして使う
 ```
 
 この設定は、文字入力に使う口を対象から外しています。ほかのプログラムから打鍵を読めるようにはなりません。
@@ -151,7 +153,7 @@ cd packaging/arch && makepkg -s         # Arch。GitHub に v<版> のタグが�
 ### Windows
 
 ```powershell
-.\build.ps1          # target\release に rpulsar.exe と rpulsar-gui.exe ができる
+.\build.ps1          # target\release に gearstow.exe と gearstow-gui.exe ができる
 .\build.ps1 test     # 引数はそのまま cargo に渡る
 ```
 
@@ -171,35 +173,35 @@ ZIP とインストーラは次のスクリプトで `dist` に作ります。�
 ## CLI
 
 ```powershell
-rpulsar                                  # 機種・電池・設定を表示
-rpulsar battery                          # 電池残量だけ
-rpulsar battery --json                   # 他のツールと連携する場合
-rpulsar list                             # 接続中のマウスとキーボードの一覧
-rpulsar -d 2 battery                     # 複数つないでいるときは番号で選べる
+gearstow                                  # 機種・電池・設定を表示
+gearstow battery                          # 電池残量だけ
+gearstow battery --json                   # 他のツールと連携する場合
+gearstow list                             # 接続中のマウスとキーボードの一覧
+gearstow -d 2 battery                     # 複数つないでいるときは番号で選べる
 
-rpulsar set --dpi 400,800,1600 --stage 2 # DPI 3 段、2 段目を使用
-rpulsar set --polling 1000 --lod 0.7 --debounce 2
-rpulsar set -p 3 --motion-sync on        # 使用中でないプロファイルも編集できる
-rpulsar set --button forward=ctrl+shift+f13 --button dpi=volume-up
+gearstow set --dpi 400,800,1600 --stage 2 # DPI 3 段、2 段目を使用
+gearstow set --polling 1000 --lod 0.7 --debounce 2
+gearstow set -p 3 --motion-sync on        # 使用中でないプロファイルも編集できる
+gearstow set --button forward=ctrl+shift+f13 --button dpi=volume-up
 
-rpulsar layer 1                          # Nape Pro のレイヤー 1 の割り当て
-rpulsar layer 1 --assign 03=ctrl+c --assign cw=scroll-down --orientation 90
+gearstow layer 1                          # Nape Pro のレイヤー 1 の割り当て
+gearstow layer 1 --assign 03=ctrl+c --assign cw=scroll-down --orientation 90
 
-rpulsar keyboard                         # キーボードのスイッチ設定
-rpulsar keyboard --key w,a,s,d           # 指定したキーだけ
-rpulsar keyboard set --key w,a,s,d --actuation 0.4 --rapid 0.1
-rpulsar keyboard set --all --rapid-trigger off
-rpulsar keyboard export keys.json        # 全キーのスイッチ設定を保存
-rpulsar keyboard import keys.json        # 復元
-rpulsar keyboard enable-beta             # ベータ対応の機種で、書き込みを有効にする
+gearstow keyboard                         # キーボードのスイッチ設定
+gearstow keyboard --key w,a,s,d           # 指定したキーだけ
+gearstow keyboard set --key w,a,s,d --actuation 0.4 --rapid 0.1
+gearstow keyboard set --all --rapid-trigger off
+gearstow keyboard export keys.json        # 全キーのスイッチ設定を保存
+gearstow keyboard import keys.json        # 復元
+gearstow keyboard enable-beta             # ベータ対応の機種で、書き込みを有効にする
 
-rpulsar profile 2                        # プロファイル切替
-rpulsar export backup.json               # 全プロファイルを保存
-rpulsar import backup.json               # 復元
+gearstow profile 2                        # プロファイル切替
+gearstow export backup.json               # 全プロファイルを保存
+gearstow import backup.json               # 復元
 ```
 
-すべての項目は `rpulsar set --help` で確認できます。
-Nape Pro のボタンと動作の名前は `rpulsar layer --help`、キーボードの項目は `rpulsar keyboard set --help` にあります。長さの単位は mm です。
+すべての項目は `gearstow set --help` で確認できます。
+Nape Pro のボタンと動作の名前は `gearstow layer --help`、キーボードの項目は `gearstow keyboard set --help` にあります。長さの単位は mm です。
 違うメーカーのマウスを同時につないでいるときは、変更するマウスを `-d 番号` で指定してください。
 
 ボタンの動作に使える名前:
@@ -253,8 +255,8 @@ Logitech では次の点が異なります。
 | 場所 | 内容 |
 |---|---|
 | [crates/core](crates/core) | 通信と設定のライブラリ。メーカー非依存の抽象と、Pulsar・Logitech・Keychron Nape Pro・RongYuan (磁気スイッチキーボード) の実装 |
-| [crates/cli](crates/cli) | `rpulsar` |
-| [crates/gui](crates/gui) | `rpulsar-gui` (egui) |
+| [crates/cli](crates/cli) | `gearstow` |
+| [crates/gui](crates/gui) | `gearstow-gui` (egui) |
 | [docs/protocol.md](docs/protocol.md) | 解析した Pulsar のプロトコルの仕様 |
 | [docs/protocol-logitech.md](docs/protocol-logitech.md) | Logitech (HID++ 2.0) のうち使っている部分 |
 | [docs/protocol-nape.md](docs/protocol-nape.md) | Keychron Nape Pro のうち使っている部分 |

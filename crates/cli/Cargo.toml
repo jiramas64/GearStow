@@ -1,5 +1,5 @@
 [package]
-name = "rustpulsar-cli"
+name = "gearstow-cli"
 description = "ゲーミングマウスと磁気スイッチキーボードの設定ツール (コマンド)"
 build = "../../packaging/windows/resource.rs"
 version.workspace = true
@@ -10,11 +10,11 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "rpulsar"
+name = "gearstow"
 path = "src/main.rs"
 
 [dependencies]
-rustpulsar-core.workspace = true
+gearstow-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 clap = { version = "4", features = ["derive"] }

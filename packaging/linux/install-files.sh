@@ -7,9 +7,9 @@ rules=${2:-/usr/lib/udev/rules.d}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
 install -Dm755 -t "$dest/usr/bin" \
-    "$root/target/release/rpulsar" "$root/target/release/rpulsar-gui"
-install -Dm644 -t "$dest/usr/share/applications" "$root/packaging/linux/rustpulsar.desktop"
-install -Dm644 -t "$dest/usr/share/icons/hicolor/256x256/apps" "$root/assets/rustpulsar.png"
-install -Dm644 -t "$dest$rules" "$root/packaging/linux/70-rustpulsar.rules"
-install -Dm644 -t "$dest/usr/share/doc/rustpulsar" \
+    "$root/target/release/gearstow" "$root/target/release/gearstow-gui"
+install -Dm644 -t "$dest/usr/share/applications" "$root/packaging/linux/gearstow.desktop"
+install -Dm644 -t "$dest/usr/share/icons/hicolor/256x256/apps" "$root/assets/gearstow.png"
+install -Dm644 -t "$dest$rules" "$root/packaging/linux/70-gearstow.rules"
+install -Dm644 -t "$dest/usr/share/doc/gearstow" \
     "$root/README.md" "$root/CHANGELOG.md" "$root/LICENSE" "$root/THIRD-PARTY-LICENSES.txt"

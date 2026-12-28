@@ -1,7 +1,7 @@
 //! RongYuan 製ファームウェアのキーボードを調べる読み取り専用ツール。
 
-use rustpulsar_core::hid::{self, HidChannel};
-use rustpulsar_core::rongyuan::protocol::{Link, Table, q};
+use gearstow_core::hid::{self, HidChannel};
+use gearstow_core::rongyuan::protocol::{Link, Table, q};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

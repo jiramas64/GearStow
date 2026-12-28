@@ -1,8 +1,8 @@
 //! 未知の機種を調べるための読み取り専用ツール。
 //! 既知の問い合わせコマンドだけを送り、応答と設定メモリを 16 進で表示する。
 
-use rustpulsar_core::hid::{self, HidChannel};
-use rustpulsar_core::pulsar::protocol::{Link, cmd};
+use gearstow_core::hid::{self, HidChannel};
+use gearstow_core::pulsar::protocol::{Link, cmd};
 use std::time::Instant;
 
 fn hex(bytes: &[u8]) -> String {

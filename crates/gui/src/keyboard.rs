@@ -3,8 +3,8 @@
 use crate::worker::{KeyboardEvent, KeyboardSnapshot, Request};
 use crate::{FooterAction, Notice, RETRY_INTERVAL, beta_mark, footer_bar, section};
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, RichText, Sense, StrokeKind, vec2};
-use rustpulsar_core::keyboard::{KeyTrigger, KeyboardDevice, Travel, TriggerSettings};
-use rustpulsar_core::{Access, Error};
+use gearstow_core::keyboard::{KeyTrigger, KeyboardDevice, Travel, TriggerSettings};
+use gearstow_core::{Access, Error};
 use std::collections::BTreeSet;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
@@ -328,7 +328,7 @@ impl KeyboardPane {
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        let extent = |f: fn(&rustpulsar_core::keyboard::KeyCap) -> f32| {
+        let extent = |f: fn(&gearstow_core::keyboard::KeyCap) -> f32| {
             snapshot.layout.iter().map(f).fold(1.0, f32::max)
         };
         let (columns, rows) = (extent(|c| c.x + c.width), extent(|c| c.y + 1.0));
@@ -627,8 +627,8 @@ fn describe(key: &KeyTrigger) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustpulsar_core::keyboard::{KeyCap, KeyMode, TriggerLimits};
-    use rustpulsar_core::{Connection, DeviceInfo};
+    use gearstow_core::keyboard::{KeyCap, KeyMode, TriggerLimits};
+    use gearstow_core::{Connection, DeviceInfo};
 
     /// 横に 4 つ並んだキー。
     fn pane() -> KeyboardPane {

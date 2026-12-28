@@ -4,10 +4,10 @@
 //! 引数に数を渡すと、最初のその数だけを送る。
 //! 受信機 (d026) には送らない。ほかの製品では書き込みになる番号を使うため。
 
-use rustpulsar_core::hid::{self, Channel, HidChannel};
+use gearstow_core::hid::{self, Channel, HidChannel};
 use std::time::Duration;
 
-fn ask(channel: &mut HidChannel, request: &[u8]) -> rustpulsar_core::Result<Option<Vec<u8>>> {
+fn ask(channel: &mut HidChannel, request: &[u8]) -> gearstow_core::Result<Option<Vec<u8>>> {
     let mut report = [0u8; 33];
     report[1..=request.len()].copy_from_slice(request);
     let mut buf = [0u8; 64];

@@ -46,7 +46,7 @@ pub enum Error {
     NotApplied,
     #[error("G HUB などのソフトがマウスを制御しているため、設定を変更できません")]
     SoftwareControlled,
-    #[error("別の RustPulsar がマウスを使用中です")]
+    #[error("別の GearStow がマウスを使用中です")]
     Busy,
     #[error("I/O エラー: {0}")]
     Io(#[from] std::io::Error),

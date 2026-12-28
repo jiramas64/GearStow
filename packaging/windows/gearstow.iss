@@ -1,5 +1,6 @@
 ﻿; Windows 用インストーラ。package.ps1 から呼ぶ。
 ; 管理者権限なしで、利用者ごとの場所に入れる。
+; AppId は改名前 (RustPulsar) と同じ。変えると、更新ではなく二重に入る。
 
 #ifndef AppVersion
   #error package.ps1 から実行してください
@@ -8,11 +9,11 @@
 
 [Setup]
 AppId={{B7C6E0B1-5D0B-4C55-9D0E-6A1F3C2E8D47}
-AppName=RustPulsar
+AppName=GearStow
 AppVersion={#AppVersion}
 AppPublisher=jiramas64
-AppPublisherURL=https://github.com/jiramas64/RustPulsar
-DefaultDirName={autopf}\RustPulsar
+AppPublisherURL=https://github.com/jiramas64/GearStow
+DefaultDirName={autopf}\GearStow
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -20,40 +21,47 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 ChangesEnvironment=yes
 LicenseFile={#Root}\LICENSE
-SetupIconFile={#Root}\assets\rustpulsar.ico
-UninstallDisplayIcon={app}\rpulsar-gui.exe
+SetupIconFile={#Root}\assets\gearstow.ico
+UninstallDisplayIcon={app}\gearstow-gui.exe
 VersionInfoVersion={#AppVersion}
 WizardStyle=modern
 SolidCompression=yes
 OutputDir={#Root}\dist
-OutputBaseFilename=RustPulsar-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=GearStow-{#AppVersion}-windows-x64-setup
 
 [Languages]
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-ja.AddToPath=コマンド rpulsar をターミナルから使えるようにする (PATH に追加)
-en.AddToPath=Make the rpulsar command available in terminals (add to PATH)
+ja.AddToPath=コマンド gearstow をターミナルから使えるようにする (PATH に追加)
+en.AddToPath=Make the gearstow command available in terminals (add to PATH)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "path"; Description: "{cm:AddToPath}"; Flags: unchecked
 
+; 改名前の版から更新したときに残るもの
+[InstallDelete]
+Type: files; Name: "{app}\rpulsar.exe"
+Type: files; Name: "{app}\rpulsar-gui.exe"
+Type: files; Name: "{autoprograms}\RustPulsar.lnk"
+Type: files; Name: "{autodesktop}\RustPulsar.lnk"
+
 [Files]
-Source: "{#Root}\target\release\rpulsar.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Root}\target\release\rpulsar-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\target\release\gearstow.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\target\release\gearstow-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\RustPulsar"; Filename: "{app}\rpulsar-gui.exe"
-Name: "{autodesktop}\RustPulsar"; Filename: "{app}\rpulsar-gui.exe"; Tasks: desktopicon
+Name: "{autoprograms}\GearStow"; Filename: "{app}\gearstow-gui.exe"
+Name: "{autodesktop}\GearStow"; Filename: "{app}\gearstow-gui.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\rpulsar-gui.exe"; Description: "{cm:LaunchProgram,RustPulsar}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\gearstow-gui.exe"; Description: "{cm:LaunchProgram,GearStow}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const

@@ -6,9 +6,9 @@
 //! hidpp_memory restore <ファイル> <セクター>    1 セクターだけ書き戻す
 //! ```
 
-use rustpulsar_core::discover;
-use rustpulsar_core::hid::HidChannel;
-use rustpulsar_core::logitech::protocol::{Link, q};
+use gearstow_core::discover;
+use gearstow_core::hid::HidChannel;
+use gearstow_core::logitech::protocol::{Link, q};
 use std::fmt::Write;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

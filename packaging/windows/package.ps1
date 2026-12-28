@@ -18,9 +18,9 @@ try {
 }
 
 New-Item -ItemType Directory -Force $dist | Out-Null
-$files = @('target\release\rpulsar.exe', 'target\release\rpulsar-gui.exe', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt') |
+$files = @('target\release\gearstow.exe', 'target\release\gearstow-gui.exe', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt') |
     ForEach-Object { Join-Path $root $_ }
-Compress-Archive -Path $files -DestinationPath "$dist\RustPulsar-$version-windows-x64.zip" -Force
+Compress-Archive -Path $files -DestinationPath "$dist\GearStow-$version-windows-x64.zip" -Force
 
 if (-not $Iscc) {
     $found = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -31,9 +31,9 @@ if (-not $Iscc) {
     }
 }
 if ($Iscc) {
-    & $Iscc /Qp "/DAppVersion=$version" "$PSScriptRoot\rustpulsar.iss"
+    & $Iscc /Qp "/DAppVersion=$version" "$PSScriptRoot\gearstow.iss"
     if ($LASTEXITCODE -ne 0) { throw 'インストーラを作れませんでした' }
 } else {
     Write-Warning 'Inno Setup が見つからないので、インストーラは作りませんでした'
 }
-Get-ChildItem $dist -Filter "RustPulsar-$version-windows-x64*" | Select-Object Name, Length
+Get-ChildItem $dist -Filter "GearStow-$version-windows-x64*" | Select-Object Name, Length

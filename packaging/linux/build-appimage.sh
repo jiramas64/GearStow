@@ -10,8 +10,8 @@ app="$work/AppDir"
 
 sh packaging/linux/install-files.sh "$app"
 install -m755 packaging/linux/AppRun "$app/AppRun"
-cp packaging/linux/rustpulsar.desktop assets/rustpulsar.png "$app/"
-ln -s rustpulsar.png "$app/.DirIcon"
+cp packaging/linux/gearstow.desktop assets/gearstow.png "$app/"
+ln -s gearstow.png "$app/.DirIcon"
 
 # 入っていない環境があるライブラリ。OpenGL や libudev は機器側と合わせる必要があるので含めない
 libs=/usr/lib/x86_64-linux-gnu
@@ -33,4 +33,4 @@ chmod +x "$tool"
 mkdir -p dist
 # FUSE の無い環境でも動くよう、展開して実行する
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream \
-    "$app" "dist/RustPulsar-$version-x86_64.AppImage"
+    "$app" "dist/GearStow-$version-x86_64.AppImage"

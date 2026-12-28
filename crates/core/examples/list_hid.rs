@@ -6,7 +6,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(v) => Some(u16::from_str_radix(&v, 16)?),
         None => None,
     };
-    for i in rustpulsar_core::hid::enumerate()? {
+    for i in gearstow_core::hid::enumerate()? {
         if vid.is_none_or(|v| v == i.vid) {
             println!(
                 "{:04x}:{:04x} if{} {:04x}/{:04x} [{}] {}",

@@ -18,6 +18,7 @@ impl DeviceLock {
             .map(std::path::PathBuf::from)
             .filter(|d| d.is_dir())
             .unwrap_or_else(std::env::temp_dir);
+        // 改名前の RustPulsar とも排他できるよう、ファイル名は変えない
         let path = dir.join("rustpulsar.lock");
         let file = File::options()
             .create(true)

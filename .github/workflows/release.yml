@@ -49,7 +49,7 @@ jobs:
           $dir = "$env:RUNNER_TEMP\rp"
           $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "インストールに失敗: $($p.ExitCode)" }
-          & "$dir\rpulsar.exe" --version
+          & "$dir\gearstow.exe" --version
           if ($LASTEXITCODE -ne 0) { throw '起動に失敗' }
           Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
       - uses: actions/upload-artifact@v7
@@ -77,11 +77,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: cargo test --locked --workspace
       - run: cargo build --release --locked
-      - run: desktop-file-validate packaging/linux/rustpulsar.desktop
+      - run: desktop-file-validate packaging/linux/gearstow.desktop
       - run: sh packaging/linux/build-deb.sh
       - run: sh packaging/linux/build-appimage.sh
       - name: udev ルールも単体で配る (AppImage 用)
-        run: cp packaging/linux/70-rustpulsar.rules dist/
+        run: cp packaging/linux/70-gearstow.rules dist/
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -108,10 +108,10 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ./dist/*.deb libgl1-mesa-dri xauth xvfb
-          rpulsar --version
+          gearstow --version
           # 画面は自分からは終わらないので、時間切れ (124) なら起動できている
           status=0
-          timeout 15 xvfb-run -a rpulsar-gui || status=$?
+          timeout 15 xvfb-run -a gearstow-gui || status=$?
           test "$status" -eq 124
       - name: AppImage を起動する
         env:
@@ -138,21 +138,21 @@ jobs:
           version=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
           git config --global --add safe.directory "$PWD"
           # 同じ名前のファイルがあれば makepkg はダウンロードしないので、今の内容を渡す
-          git archive --format=tar.gz --prefix="RustPulsar-$version/" \
-            -o "packaging/arch/rustpulsar-$version.tar.gz" HEAD
+          git archive --format=tar.gz --prefix="GearStow-$version/" \
+            -o "packaging/arch/gearstow-$version.tar.gz" HEAD
           # makepkg は root では動かない
           useradd -m builder
           chown -R builder packaging/arch
           cd packaging/arch
           runuser -u builder -- env HOME=/home/builder makepkg --noconfirm
           mkdir -p ../../dist
-          cp rustpulsar-"$version"-*.pkg.tar.zst ../../dist/
+          cp gearstow-"$version"-*.pkg.tar.zst ../../dist/
       - name: 入れて起動する
         run: |
           pacman -U --noconfirm dist/*.pkg.tar.zst
-          rpulsar --version
+          gearstow --version
           status=0
-          timeout 15 xvfb-run -a rpulsar-gui || status=$?
+          timeout 15 xvfb-run -a gearstow-gui || status=$?
           test "$status" -eq 124
       - uses: actions/upload-artifact@v7
         with:
@@ -181,4 +181,4 @@ jobs:
           # CHANGELOG のこの版の節を説明文にする
           awk -v v="$version" '/^## /{on=($2==v); next} on' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "RustPulsar $version" --notes-file notes.md dist/*
+            --title "GearStow $version" --notes-file notes.md dist/*

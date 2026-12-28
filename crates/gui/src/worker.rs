@@ -2,10 +2,10 @@
 //! 接続は操作ごとに開閉し、CLI と同時に使えるようにする。
 
 use eframe::egui;
-use rustpulsar_core::keyboard::{
+use gearstow_core::keyboard::{
     KeyCap, KeyTrigger, KeyboardDevice, KeyboardSession, TriggerLimits, discover_keyboards,
 };
-use rustpulsar_core::{
+use gearstow_core::{
     Battery, Capabilities, Device, DeviceInfo, Error, LayerChange, LayerMap, Result, Session,
     Settings, discover, open_responsive,
 };

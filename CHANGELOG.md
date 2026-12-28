@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 0.3.0
+
+- 名前を RustPulsar から GearStow に変更。コマンドは `rpulsar` から `gearstow` に、画面版は `rpulsar-gui` から `gearstow-gui` に変わる
+- Windows のインストーラ、deb、Arch 用パッケージは、入っている RustPulsar を置き換える。ZIP と AppImage は、古いファイルを手で削除する
+- ベータ対応のキーボードで書き込みを有効にしてあれば、そのまま引き継ぐ
+
 ## 0.2.1
 
 - Keychron Nape Pro のファームウェア 1.3.3 に対応

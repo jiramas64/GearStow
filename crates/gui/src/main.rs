@@ -4,13 +4,13 @@ mod keyboard;
 mod worker;
 
 use eframe::egui::{self, RichText};
-use keyboard::KeyboardPane;
-use rustpulsar_core::keychron::keycodes;
-use rustpulsar_core::keys::NAMED_ACTIONS;
-use rustpulsar_core::{
+use gearstow_core::keychron::keycodes;
+use gearstow_core::keys::NAMED_ACTIONS;
+use gearstow_core::{
     Access, Action, Assignment, Battery, Button, Capabilities, Connection, Device, DeviceInfo,
     DpiSettings, DpiStage, Error, LayerChange, LayerMap, LedMode, Rgb, Settings,
 };
+use keyboard::KeyboardPane;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -22,19 +22,19 @@ const ASLEEP_INTERVAL: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
 fn main() -> eframe::Result {
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/rustpulsar.png"))
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/gearstow.png"))
         .expect("同梱のアイコン");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([820.0, 790.0])
             .with_min_inner_size([680.0, 420.0])
             // Wayland では、この名前で .desktop ファイルのアイコンと結び付く
-            .with_app_id("rustpulsar")
+            .with_app_id("gearstow")
             .with_icon(icon),
         ..Default::default()
     };
     let result = eframe::run_native(
-        "RustPulsar",
+        "GearStow",
         options,
         Box::new(|cc| {
             install_japanese_font(&cc.egui_ctx);
@@ -208,7 +208,7 @@ impl App {
                 Ok(event) => event,
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    let text = "内部エラーで通信が停止しました。RustPulsar を再起動してください";
+                    let text = "内部エラーで通信が停止しました。GearStow を再起動してください";
                     self.notice = Some(Notice::Error(text.into()));
                     self.keyboard.notice = Some(Notice::Error(text.into()));
                     break;

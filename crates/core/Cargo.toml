@@ -1,5 +1,5 @@
 [package]
-name = "rustpulsar-core"
+name = "gearstow-core"
 description = "ゲーミングマウス設定ライブラリ (Pulsar Nordic 系プロトコル)"
 version.workspace = true
 edition.workspace = true

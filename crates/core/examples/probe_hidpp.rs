@@ -1,7 +1,7 @@
 //! Logitech (HID++ 2.0) のマウスを調べる読み取り専用ツール。
 
-use rustpulsar_core::hid::{self, HidChannel};
-use rustpulsar_core::logitech::protocol::{DIRECT, Link, Query, q};
+use gearstow_core::hid::{self, HidChannel};
+use gearstow_core::logitech::protocol::{DIRECT, Link, Query, q};
 
 fn hex(bytes: &[u8]) -> String {
     let parts: Vec<_> = bytes.iter().map(|b| format!("{b:02x}")).collect();

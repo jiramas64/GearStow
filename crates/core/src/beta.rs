@@ -8,16 +8,27 @@ use crate::model::DeviceInfo;
 use crate::{Error, Result};
 use std::path::{Path, PathBuf};
 
-/// 控えを置く場所。
-fn directory() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
+/// 控えを置くフォルダーの名前。2 つ目は改名前のもので、読むだけ。
+const APP_NAMES: [&str; 2] = ["GearStow", "RustPulsar"];
+
+/// 利用者ごとの設定を置く場所。
+fn config_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
-    };
-    Some(base?.join("RustPulsar").join("beta"))
+    }
+}
+
+/// 保存済みの控え。
+fn find(base: &Path, info: &DeviceInfo) -> Option<PathBuf> {
+    let name = file_name(info)?;
+    APP_NAMES
+        .iter()
+        .map(|app| base.join(app).join("beta").join(&name))
+        .find(|path| path.is_file())
 }
 
 /// 単位はファームウェアの版で決まるので、版が変わったら確認からやり直す。
@@ -31,27 +42,27 @@ fn file_name(info: &DeviceInfo) -> Option<String> {
 }
 
 pub(crate) fn is_enabled(info: &DeviceInfo) -> bool {
-    let path = directory().zip(file_name(info));
-    path.is_some_and(|(dir, name)| dir.join(name).is_file())
+    config_dir().is_some_and(|base| find(&base, info).is_some())
 }
 
 /// 控えを保存し、その場所を返す。
 pub(crate) fn enable(info: &DeviceInfo, keys: Vec<KeyTrigger>) -> Result<PathBuf> {
-    let dir = directory().ok_or_else(|| {
+    let base = config_dir().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::NotFound, "設定の保存先が見つかりません")
     })?;
-    save(&dir, info, keys)
+    save(&base, info, keys)
 }
 
-fn save(dir: &Path, info: &DeviceInfo, keys: Vec<KeyTrigger>) -> Result<PathBuf> {
+fn save(base: &Path, info: &DeviceInfo, keys: Vec<KeyTrigger>) -> Result<PathBuf> {
     check(&keys)?;
     let name = file_name(info).ok_or(Error::Unverified)?;
-    let path = dir.join(&name);
     // 変更後の設定で、元の控えを上書きしない
-    if path.is_file() {
+    if let Some(path) = find(base, info) {
         return Ok(path);
     }
-    std::fs::create_dir_all(dir)?;
+    let dir = base.join(APP_NAMES[0]).join("beta");
+    let path = dir.join(&name);
+    std::fs::create_dir_all(&dir)?;
     let text =
         serde_json::to_string_pretty(&Backup::new(info, keys)).map_err(std::io::Error::from)?;
     // 書きかけのファイルが許可の印にならないよう、書き終えてから名前を付ける
@@ -108,7 +119,7 @@ mod tests {
 
     #[test]
     fn keeps_the_first_backup() {
-        let dir = std::env::temp_dir().join(format!("rustpulsar-beta-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gearstow-beta-{}", std::process::id()));
         let info = DeviceInfo {
             name: "test".into(),
             vid: 0x3151,
@@ -130,7 +141,15 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let backup: Backup = serde_json::from_str(&text).unwrap();
         assert_eq!(backup.keys, [key(2000)]);
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let beta = path.parent().unwrap();
+        assert_eq!(std::fs::read_dir(beta).unwrap().count(), 1);
+
+        // 改名前の場所にある控えも、そのまま許可の印になる
+        std::fs::rename(dir.join("GearStow"), dir.join("RustPulsar")).unwrap();
+        let old = find(&dir, &info).unwrap();
+        assert!(old.starts_with(dir.join("RustPulsar")));
+        assert_eq!(save(&dir, &info, vec![key(1000)]).unwrap(), old);
+        assert!(!dir.join("GearStow").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

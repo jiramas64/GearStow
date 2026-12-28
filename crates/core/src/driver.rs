@@ -86,7 +86,7 @@ impl Device {
                 .all(|(a, b)| a.path == b.path)
     }
 
-    /// 他の RustPulsar プロセスと排他しながら接続する。
+    /// 他の GearStow プロセスと排他しながら接続する。
     pub fn open(&self) -> Result<Session> {
         let lock = DeviceLock::acquire(Duration::from_secs(5))?;
         Ok(Session {

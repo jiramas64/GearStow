@@ -1,9 +1,9 @@
 mod keyboard;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use rustpulsar_core::keyboard::{KeyboardDevice, discover_keyboards};
-use rustpulsar_core::keychron::keycodes;
-use rustpulsar_core::{
+use gearstow_core::keyboard::{KeyboardDevice, discover_keyboards};
+use gearstow_core::keychron::keycodes;
+use gearstow_core::{
     Access, Action, Button, Capabilities, Connection, Device, DpiStage, Layer, LayerChange,
     LayerMap, Led, LedMode, LiftOff, Rgb, Session, Settings, discover, open_responsive,
 };
@@ -18,7 +18,7 @@ const WAKE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// ゲーミングマウスの設定・電池確認ツール
 #[derive(Parser)]
-#[command(name = "rpulsar", version)]
+#[command(name = "gearstow", version)]
 struct Cli {
     /// 使うデバイスの番号 (list で確認)。省略時は応答するものを自動で選ぶ
     #[arg(short, long, global = true, value_name = "番号")]
@@ -133,7 +133,7 @@ const LAYER_HELP: &str = "\
   pointer-up pointer-down pointer-left pointer-right
   キー入力は ctrl+c や f13 のように書く (矢印キーは arrowleft など)
 
-例: rpulsar layer 1 --assign 03=ctrl+c --assign cw=scroll-down";
+例: gearstow layer 1 --assign 03=ctrl+c --assign cw=scroll-down";
 
 #[derive(Args)]
 struct LayerArgs {
@@ -249,7 +249,7 @@ fn run(cli: Cli) -> Result<()> {
         return keyboard::run(number, args, cli.json);
     }
     if devices.is_empty() {
-        return Err(rustpulsar_core::Error::NotFound.into());
+        return Err(gearstow_core::Error::NotFound.into());
     }
     let targets = match cli.device {
         None => &devices[..],
@@ -293,7 +293,7 @@ fn run(cli: Cli) -> Result<()> {
                 struct Output<'a> {
                     device: &'a str,
                     #[serde(flatten)]
-                    battery: rustpulsar_core::Battery,
+                    battery: gearstow_core::Battery,
                 }
                 let out = Output {
                     device: &mouse.info().name,
@@ -409,7 +409,7 @@ fn open_when_awake(devices: &[Device]) -> Result<Session> {
     loop {
         match open_responsive(devices) {
             Ok((_, session)) => return Ok(session),
-            Err(rustpulsar_core::Error::Asleep) if Instant::now() < deadline => {
+            Err(gearstow_core::Error::Asleep) if Instant::now() < deadline => {
                 if !prompted {
                     eprintln!("マウスがスリープ中です。動かしてください…");
                     prompted = true;
@@ -461,8 +461,8 @@ fn get(mouse: &mut Session, profile: Option<u8>, json: bool) -> Result<()> {
     if json {
         #[derive(Serialize)]
         struct Output<'a> {
-            device: &'a rustpulsar_core::DeviceInfo,
-            battery: rustpulsar_core::Battery,
+            device: &'a gearstow_core::DeviceInfo,
+            battery: gearstow_core::Battery,
             active_profile: u8,
             profile: u8,
             settings: Settings,
