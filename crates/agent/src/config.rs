@@ -9,7 +9,7 @@ use gearstow_core::{Action, Click};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-pub const SAMPLE: &str = r#"{
+const SAMPLE: &str = r#"{
   "buttons": {
     "back": {
       "press": "back",
@@ -84,6 +84,15 @@ impl Config {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("{} を読めません: {e}", path.display()))?;
         Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// 見本を新しく作る。すでにあるファイルは書き換えない。
+    pub fn create_sample(path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let mut file = std::fs::File::create_new(path)?;
+        std::io::Write::write_all(&mut file, SAMPLE.as_bytes())
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
