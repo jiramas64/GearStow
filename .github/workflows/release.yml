@@ -43,15 +43,8 @@ jobs:
           # Visual C++ ランタイムが無い PC でも動くようにする
           RUSTFLAGS: -Ctarget-feature=+crt-static
         run: ./packaging/windows/package.ps1
-      - name: 入れて、動かして、消す
-        run: |
-          $setup = Get-Item dist/*-setup.exe
-          $dir = "$env:RUNNER_TEMP\rp"
-          $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$dir" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "インストールに失敗: $($p.ExitCode)" }
-          & "$dir\gearstow.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw '起動に失敗' }
-          Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+      - name: 入れて、動かして、更新して、消す
+        run: ./packaging/windows/test-installer.ps1 (Get-Item dist/*-setup.exe)
       - uses: actions/upload-artifact@v7
         with:
           name: windows

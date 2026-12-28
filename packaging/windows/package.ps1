@@ -18,7 +18,7 @@ try {
 }
 
 New-Item -ItemType Directory -Force $dist | Out-Null
-$files = @('target\release\gearstow.exe', 'target\release\gearstow-gui.exe', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt') |
+$files = @('target\release\gearstow.exe', 'target\release\gearstow-gui.exe', 'target\release\gearstow-tray.exe', 'target\release\gearstow-agent.exe', 'README.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt') |
     ForEach-Object { Join-Path $root $_ }
 Compress-Archive -Path $files -DestinationPath "$dist\GearStow-$version-windows-x64.zip" -Force
 

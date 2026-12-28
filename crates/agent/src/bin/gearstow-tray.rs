@@ -1,10 +1,21 @@
 //! 常駐ツールの通知領域版。ウィンドウを出さずに動く。
+//!
+//! インストーラ用の引数がある。結果は終了コードで返し、画面には何も出さない。
+//! - `--quit`: 動いているものを終わらせる。0: 終わらせた、1: 失敗、2: 動いていない
+//! - `--uninstall`: `--quit` に加えて、自動起動の登録も消す
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
-    match tray::run() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => tray::run(),
+        ["--quit"] => return tray::quit().into(),
+        ["--uninstall"] => return tray::uninstall().into(),
+        _ => Err(format!("不明な引数です: {}", args.join(" "))),
+    };
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             tray::show_error(&e);
@@ -29,8 +40,13 @@ mod tray {
     use std::path::PathBuf;
     use std::ptr::{null, null_mut};
     use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM,
+    };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
     use windows_sys::Win32::UI::HiDpi::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
     };
@@ -41,12 +57,13 @@ mod tray {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-        DispatchMessageW, GetMessageW, GetSystemMetrics, HICON, IDI_APPLICATION, IMAGE_ICON,
-        LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MB_ICONERROR, MB_OK, MF_CHECKED, MF_GRAYED,
-        MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
-        RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SW_SHOWNORMAL, SetForegroundWindow,
-        TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_COMMAND,
-        WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_NULL, WNDCLASSW,
+        DispatchMessageW, FindWindowW, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
+        HICON, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MB_ICONERROR,
+        MB_OK, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, MessageBoxW, PostMessageW,
+        PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON,
+        SW_SHOWNORMAL, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenu,
+        TranslateMessage, WM_APP, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION,
+        WM_NULL, WNDCLASSW,
     };
 
     const CLASS: &str = "GearStowTray";
@@ -65,6 +82,9 @@ mod tray {
     const MENU_RELOAD: usize = 3;
     const MENU_AUTOSTART: usize = 4;
     const MENU_QUIT: usize = 5;
+
+    /// 休止中のマウスが動かされるのを待つ時間より長くする。
+    const QUIT_TIMEOUT_MS: u32 = 30_000;
 
     /// メニューの表示中にもウィンドウの処理が呼ばれるので、長く借りるものは置かない。
     struct App {
@@ -200,6 +220,44 @@ mod tray {
             .unwrap_or_else(|_| Err("内部エラーで止まりました".into()))
     }
 
+    /// 動いている常駐ツールを終わらせ、マウスが元に戻るのを待つ。
+    pub fn quit() -> u8 {
+        const STOPPED: u8 = 0;
+        const FAILED: u8 = 1;
+        const NOT_RUNNING: u8 = 2;
+        // SAFETY: 文字列は 0 で終わり、開いたハンドルは最後に閉じる
+        unsafe {
+            let window = FindWindowW(wide(CLASS).as_ptr(), null());
+            if window.is_null() {
+                return NOT_RUNNING;
+            }
+            let mut id = 0;
+            GetWindowThreadProcessId(window, &mut id);
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
+            if process.is_null() {
+                return FAILED;
+            }
+            PostMessageW(window, WM_CLOSE, 0, 0);
+            let result = WaitForSingleObject(process, QUIT_TIMEOUT_MS);
+            CloseHandle(process);
+            if result == WAIT_OBJECT_0 {
+                STOPPED
+            } else {
+                FAILED
+            }
+        }
+    }
+
+    pub fn uninstall() -> u8 {
+        // 別の場所にある常駐ツールの登録は残す
+        if let Ok(exe) = std::env::current_exe()
+            && autostart::state(&exe) != State::Off
+        {
+            let _ = autostart::disable();
+        }
+        quit()
+    }
+
     struct Finished(usize);
 
     impl Drop for Finished {
@@ -242,6 +300,8 @@ mod tray {
                     balloon(window, NIIF_INFO, &status.to_string());
                 }
             }
+            // 閉じる合図でも、マウスを元に戻してから終わる
+            WM_CLOSE => stop::request(),
             WM_FINISHED => {
                 // SAFETY: このスレッドが作ったウィンドウ
                 unsafe { DestroyWindow(window) };
