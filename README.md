@@ -131,6 +131,25 @@ chmod +x GearStow-*.AppImage
 
 この設定は、文字入力に使う口を対象から外しています。ほかのプログラムから打鍵を読めるようにはなりません。
 
+## 常駐ツール (試作)
+
+Logitech Signature M650 のように、本体に設定を保存できないマウスのボタンを割り当て直すツールです。
+設定ツール (`gearstow`、`gearstow-gui`) とは別のプログラムで、動いている間だけ働きます。
+Windows と、Logi Bolt レシーバーにつないだ M650 だけに対応しています。配布ファイルには含まれないので、ビルドして使います。
+
+```powershell
+gearstow-agent init      # 設定ファイルの見本を %APPDATA%\GearStow\agent.json に作る
+gearstow-agent check     # 設定ファイルに間違いがないか調べる
+gearstow-agent           # 割り当てを始める。Ctrl+C で終了
+gearstow-agent restore   # 強制終了のあと、ボタンが効かないときに元へ戻す
+```
+
+`middle`、`back`、`forward` のボタンごとに、押したときの動作 (`press`) と、押しながらマウスを動かしたときの動作 (`up`、`down`、`left`、`right`) を書きます。
+動作の書き方は `gearstow set --button` と同じです (DPI の切替と `raw:` は使えません)。書いていないボタンは普段どおりに動きます。設定を変えたら、起動し直してください。
+
+- Logi Options+ とは同時に使わないでください
+- 管理者として実行しているアプリには、割り当てた操作が届きません (Windows の制限)
+
 ## ビルド
 
 Rust 1.95 以降が必要です。
@@ -257,6 +276,7 @@ Logitech では次の点が異なります。
 | [crates/core](crates/core) | 通信と設定のライブラリ。メーカー非依存の抽象と、Pulsar・Logitech・Keychron Nape Pro・RongYuan (磁気スイッチキーボード) の実装 |
 | [crates/cli](crates/cli) | `gearstow` |
 | [crates/gui](crates/gui) | `gearstow-gui` (egui) |
+| [crates/agent](crates/agent) | `gearstow-agent` (常駐ツール、試作) |
 | [docs/protocol.md](docs/protocol.md) | 解析した Pulsar のプロトコルの仕様 |
 | [docs/protocol-logitech.md](docs/protocol-logitech.md) | Logitech (HID++ 2.0) のうち使っている部分 |
 | [docs/protocol-nape.md](docs/protocol-nape.md) | Keychron Nape Pro のうち使っている部分 |

@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 未公開
+
+- 常駐ツール `gearstow-agent` を追加 (試作。Windows と Logi Bolt 接続の Signature M650 のみ)。動いている間だけ、中・戻る・進むボタンの割り当てを変える。配布ファイルにはまだ含めない
+
 ## 0.3.0
 
 - 名前を RustPulsar から GearStow に変更。コマンドは `rpulsar` から `gearstow` に、画面版は `rpulsar-gui` から `gearstow-gui` に変わる

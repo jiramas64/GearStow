@@ -108,6 +108,16 @@ impl Delivery {
             Self::NotifyWithMotion => 0x33,
         }
     }
+
+    /// 読み戻した値から。知らない組み合わせなら `None`。
+    pub(super) fn from_report(flags: u8) -> Option<Self> {
+        match flags {
+            0x00 => Some(Self::Standard),
+            0x01 => Some(Self::Notify),
+            0x11 => Some(Self::NotifyWithMotion),
+            _ => None,
+        }
+    }
 }
 
 /// マウスが自発的に送る通知。

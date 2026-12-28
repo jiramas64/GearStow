@@ -3,6 +3,7 @@
 //! 読み取りは HID++ 2.0 のマウス全般、書き込みは本体メモリの並びを実機で
 //! 確かめた機種だけに対応する。変えられるのは DPI とポーリングレート。
 
+pub mod buttons;
 pub mod protocol;
 
 use crate::driver::{Device, Driver, Mouse};
