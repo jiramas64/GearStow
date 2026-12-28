@@ -25,10 +25,8 @@ const DPI_STAGES: u8 = 5;
 const REPLY_TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 500 });
 const ATTEMPTS: usize = 2;
 
-/// 実機で応答を確かめた版。
-const VERIFIED: [u32; 3] = [1, 2, 3];
-/// 公開資料で、同じ命令が読み取りだと分かっている最後の版。
-const NEWEST: [u32; 3] = [1, 3, 0];
+/// 実機で読み書きを確かめた版。間の版も、前後で命令が同じなので受け付ける。
+const VERIFIED: [[u32; 3]; 2] = [[1, 2, 3], [1, 3, 3]];
 
 /// 本体が返す並び順。
 const BUTTONS: [(&str, &str); 7] = [
@@ -244,7 +242,7 @@ impl Nape {
         let unknown = || Error::UnknownModel(format!("{NAME} ファームウェア {firmware}"));
         // 版が変わると命令の意味も変わりうるので、知らない版にはこれ以上送らない
         let version = version
-            .filter(|v| (VERIFIED..=NEWEST).contains(v))
+            .filter(|v| (VERIFIED[0]..=VERIFIED[1]).contains(v))
             .ok_or_else(unknown)?;
         if usize::from(ask(&mut *channel, Query::LayerCount)?[1]) != LAYERS {
             return Err(unknown());
@@ -260,7 +258,7 @@ impl Nape {
                 firmware: Some(firmware.trim_start_matches('v').into()),
                 model_id: Some("nape-pro".into()),
                 access: Access::Full,
-                beta: version != VERIFIED,
+                beta: !VERIFIED.contains(&version),
             },
             caps: Capabilities {
                 profiles: 1,
@@ -806,7 +804,8 @@ mod tests {
     fn asks_unknown_firmware_nothing_else() {
         for version in [
             "v1.1.6-ZK Mar  9 2026",
-            "v1.3.1-ZK",
+            "v1.3.4-ZK",
+            "v1.4.0-ZK",
             "v1.2.3 Jun",
             "1.2.3-ZK",
             "",
@@ -817,6 +816,8 @@ mod tests {
             assert_eq!(fake.0.lock().unwrap().requests.len(), 1);
         }
         assert!(connect(&fake("v1.3.0-ZK")).info().beta);
+        let newest = fake("v1.3.3-ZK Nov 10 2026 09:08:33");
+        assert!(!connect(&newest).info().beta);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Maintainer: jiramas64 <jiramas64@users.noreply.github.com>
 pkgname=rustpulsar
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Configuration tool for Pulsar mice, some Logitech mice and magnetic switch keyboards (Japanese UI)'
 arch=('x86_64')

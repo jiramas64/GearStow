@@ -2499,7 +2499,7 @@ dependencies = [
 
 [[package]]
 name = "rustpulsar-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clap",
  "rustpulsar-core",
@@ -2510,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "rustpulsar-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hidapi",
  "serde",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "rustpulsar-gui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "eframe",
  "rustpulsar-core",
