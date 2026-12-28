@@ -5,10 +5,11 @@ mod worker;
 
 use eframe::egui::{self, RichText};
 use keyboard::KeyboardPane;
+use rustpulsar_core::keychron::keycodes;
 use rustpulsar_core::keys::NAMED_ACTIONS;
 use rustpulsar_core::{
-    Access, Action, Battery, Button, Capabilities, Connection, Device, DeviceInfo, DpiSettings,
-    DpiStage, Error, LedMode, Rgb, Settings,
+    Access, Action, Assignment, Battery, Button, Capabilities, Connection, Device, DeviceInfo,
+    DpiSettings, DpiStage, Error, LayerChange, LayerMap, LedMode, Rgb, Settings,
 };
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
@@ -135,6 +136,12 @@ struct App {
     snapshot: Option<Box<Snapshot>>,
     /// 編集中の設定。`snapshot.settings` との差分が未適用の変更。
     draft: Settings,
+    /// 編集中の割り当て。`snapshot.layers` との差分が未適用の変更。
+    draft_layers: Option<LayerMap>,
+    /// レイヤーの割り当てのキー入力欄。(レイヤー, ボタン) ごと。
+    layer_inputs: LayerInputs,
+    /// 割り当てを見ているレイヤー。`None` なら使用中のもの。
+    layer: Option<usize>,
     /// キー割り当ての入力欄。解釈できない途中の文字列も保持する。
     key_inputs: BTreeMap<Button, String>,
     busy: bool,
@@ -142,6 +149,8 @@ struct App {
     last_poll: Instant,
     was_focused: bool,
 }
+
+type LayerInputs = BTreeMap<(usize, String), String>;
 
 enum Notice {
     Done(String),
@@ -163,6 +172,9 @@ impl App {
             asleep: false,
             snapshot: None,
             draft: Settings::default(),
+            draft_layers: None,
+            layer_inputs: BTreeMap::new(),
+            layer: None,
             key_inputs: BTreeMap::new(),
             busy: false,
             notice: None,
@@ -218,6 +230,8 @@ impl App {
                     self.auto_page = false;
                     self.draft = snapshot.settings.clone();
                     self.key_inputs.clear();
+                    self.draft_layers.clone_from(&snapshot.layers);
+                    self.layer_inputs.clear();
                     self.snapshot = Some(snapshot);
                     if matches!(self.notice, Some(Notice::Error(_))) {
                         self.notice = None;
@@ -265,12 +279,23 @@ impl App {
         }
     }
 
+    fn layer_changes(&self) -> Vec<LayerChange> {
+        let saved = self.snapshot.as_ref().and_then(|s| s.layers.as_ref());
+        match (&self.draft_layers, saved) {
+            (Some(draft), Some(saved)) => draft.changes_from(saved),
+            _ => Vec::new(),
+        }
+    }
+
     fn dirty(&self) -> bool {
-        self.changes() != Settings::default() || self.has_bad_key_input()
+        self.changes() != Settings::default()
+            || !self.layer_changes().is_empty()
+            || self.has_bad_key_input()
     }
 
     fn has_bad_key_input(&self) -> bool {
         self.key_inputs.values().any(|s| parse_key(s).is_none())
+            || (self.layer_inputs.values()).any(|s| keycodes::parse_key(s).is_none())
     }
 
     /// 電池の定期確認と、未接続時の再検出。
@@ -372,17 +397,26 @@ impl eframe::App for App {
             let notice = snapshot.info.access.notice();
             let draft = &mut self.draft;
             let key_inputs = &mut self.key_inputs;
+            let layers = &mut self.draft_layers;
+            let layer_inputs = &mut self.layer_inputs;
+            let layer = &mut self.layer;
             egui::ScrollArea::vertical().show(ui, |ui| {
                 if let Some(notice) = notice {
                     ui.colored_label(ui.visuals().warn_fg_color, notice);
                 }
-                ui.add_enabled_ui(notice.is_none(), |ui| {
-                    ui.columns(2, |columns| {
-                        dpi_section(&mut columns[0], draft, caps);
-                        polling_section(&mut columns[0], draft, caps);
-                        power_section(&mut columns[0], draft, caps);
-                        sensor_section(&mut columns[1], draft, caps);
-                        button_section(&mut columns[1], draft, key_inputs);
+                let editable = notice.is_none();
+                ui.columns(2, |columns| {
+                    columns[0].add_enabled_ui(editable, |ui| {
+                        dpi_section(ui, draft, caps);
+                        polling_section(ui, draft, caps);
+                        power_section(ui, draft, caps);
+                    });
+                    if let Some(map) = layers {
+                        layer_section(&mut columns[1], map, layer, layer_inputs, editable);
+                    }
+                    columns[1].add_enabled_ui(editable, |ui| {
+                        sensor_section(ui, draft, caps);
+                        button_section(ui, draft, key_inputs);
                     });
                 });
             });
@@ -430,6 +464,7 @@ impl App {
         });
         if selected != before {
             self.device = self.devices.get(selected).cloned();
+            self.layer = None;
             self.asleep = false;
             self.snapshot = None;
             self.load(None);
@@ -443,27 +478,29 @@ impl App {
 
         if let Some(s) = &self.snapshot {
             ui.horizontal(|ui| {
-                ui.label("プロファイル");
-                // 未適用の変更があるまま切り替えると失われるので止める
-                ui.add_enabled_ui(!dirty && !self.busy, |ui| {
-                    for p in 0..s.caps.profiles {
-                        let mark = if p == s.active_profile { " ●" } else { "" };
-                        let label = format!("{}{mark}", p + 1);
-                        if ui.selectable_label(p == s.profile, label).clicked() {
-                            open_profile = Some(p);
+                if s.caps.profiles > 1 {
+                    ui.label("プロファイル");
+                    // 未適用の変更があるまま切り替えると失われるので止める
+                    ui.add_enabled_ui(!dirty && !self.busy, |ui| {
+                        for p in 0..s.caps.profiles {
+                            let mark = if p == s.active_profile { " ●" } else { "" };
+                            let label = format!("{}{mark}", p + 1);
+                            if ui.selectable_label(p == s.profile, label).clicked() {
+                                open_profile = Some(p);
+                            }
                         }
+                        if s.profile != s.active_profile
+                            && s.info.access == Access::Full
+                            && ui.button("このプロファイルを使う").clicked()
+                        {
+                            activate = Some(s.profile);
+                        }
+                    });
+                    if dirty {
+                        ui.weak("切り替えるには、先に変更を適用するか取り消してください");
+                    } else {
+                        ui.weak("● は使用中");
                     }
-                    if s.profile != s.active_profile
-                        && s.info.access == Access::Full
-                        && ui.button("このプロファイルを使う").clicked()
-                    {
-                        activate = Some(s.profile);
-                    }
-                });
-                if dirty {
-                    ui.weak("切り替えるには、先に変更を適用するか取り消してください");
-                } else {
-                    ui.weak("● は使用中");
                 }
                 if let Some(firmware) = &s.info.firmware {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -504,14 +541,17 @@ impl App {
                     device: self.device.clone(),
                     profile: self.snapshot.as_ref().map_or(0, |s| s.profile),
                     changes: self.changes(),
+                    layers: self.layer_changes(),
                 };
                 self.send(request);
             }
             Some(FooterAction::Revert) => {
                 if let Some(s) = &self.snapshot {
                     self.draft = s.settings.clone();
+                    self.draft_layers.clone_from(&s.layers);
                 }
                 self.key_inputs.clear();
+                self.layer_inputs.clear();
                 self.notice = None;
             }
             None => {}
@@ -620,7 +660,11 @@ fn dpi_section(ui: &mut egui::Ui, draft: &mut Settings, caps: &Capabilities) {
                         [*r, *g, *b] = rgb;
                     }
                 }
-                if count > 1 && ui.is_enabled() && ui.small_button("削除").clicked() {
+                if count > 1
+                    && !caps.fixed_dpi_stages
+                    && ui.is_enabled()
+                    && ui.small_button("削除").clicked()
+                {
                     remove = Some(i);
                 }
             });
@@ -636,6 +680,7 @@ fn dpi_section(ui: &mut egui::Ui, draft: &mut Settings, caps: &Capabilities) {
             }
         }
         if ui.is_enabled()
+            && !caps.fixed_dpi_stages
             && stages.len() < caps.max_dpi_stages
             && ui.horizontal(|ui| ui.button("段を追加").clicked()).inner
         {
@@ -743,6 +788,116 @@ fn power_section(ui: &mut egui::Ui, draft: &mut Settings, caps: &Capabilities) {
     });
 }
 
+fn layer_section(
+    ui: &mut egui::Ui,
+    map: &mut LayerMap,
+    selected: &mut Option<usize>,
+    inputs: &mut LayerInputs,
+    editable: bool,
+) {
+    section(
+        ui,
+        "レイヤーごとの割り当て (● は使用中)",
+        |ui| {
+            let mut shown = selected
+                .filter(|i| *i < map.layers.len())
+                .unwrap_or(map.active);
+            ui.horizontal_wrapped(|ui| {
+                for (i, layer) in map.layers.iter().enumerate() {
+                    let mark = if i == map.active { " ●" } else { "" };
+                    let label = format!("{}{mark}", layer.name);
+                    if ui.selectable_value(&mut shown, i, label).clicked() {
+                        *selected = Some(i);
+                    }
+                }
+            });
+            let Some(layer) = map.layers.get_mut(shown) else {
+                return;
+            };
+            ui.add_enabled_ui(editable, |ui| {
+                egui::Grid::new("layer").num_columns(2).show(ui, |ui| {
+                    ui.label("向き");
+                    egui::ComboBox::from_id_salt("orientation")
+                        .width(LAYER_COMBO_WIDTH)
+                        .selected_text(format!("{}°", layer.orientation))
+                        .show_ui(ui, |ui| {
+                            for degrees in (0..360).step_by(45) {
+                                let label = format!("{degrees}°");
+                                ui.selectable_value(&mut layer.orientation, degrees, label);
+                            }
+                        });
+                    ui.end_row();
+                    for a in &mut layer.assignments {
+                        ui.label(&a.control);
+                        ui.vertical(|ui| assignment_editor(ui, (shown, a.id.clone()), a, inputs));
+                        ui.end_row();
+                    }
+                });
+            });
+        },
+    );
+}
+
+const LAYER_COMBO_WIDTH: f32 = 230.0;
+
+fn assignment_editor(
+    ui: &mut egui::Ui,
+    slot: (usize, String),
+    a: &mut Assignment,
+    inputs: &mut LayerInputs,
+) {
+    let set = |a: &mut Assignment, code| {
+        a.code = code;
+        a.action = keycodes::describe(code);
+    };
+    let is_key = inputs.contains_key(&slot) || keycodes::key_text(a.code).is_some();
+    let selected = if is_key { "キー入力" } else { &a.action };
+    egui::ComboBox::from_id_salt(&a.id)
+        .width(LAYER_COMBO_WIDTH)
+        .selected_text(selected.to_owned())
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(is_key, "キー入力").clicked() && !is_key {
+                inputs.insert(slot.clone(), String::new());
+            }
+            for code in keycodes::choices(&a.id) {
+                let chosen = !is_key && a.code == code;
+                if ui
+                    .selectable_label(chosen, keycodes::describe(code))
+                    .clicked()
+                {
+                    set(a, code);
+                    inputs.remove(&slot);
+                }
+            }
+        });
+    let text = match (inputs.get(&slot), keycodes::key_text(a.code)) {
+        (Some(text), _) => text.clone(),
+        (None, Some(text)) => text,
+        (None, None) => return,
+    };
+    if let Some(edited) = key_field(ui, &text, keycodes::parse_key(&text).is_some()) {
+        if let Some(code) = keycodes::parse_key(&edited) {
+            set(a, code);
+        }
+        inputs.insert(slot, edited);
+    }
+}
+
+/// キー入力の欄。書き換えられたら新しい内容を返す。
+fn key_field(ui: &mut egui::Ui, text: &str, valid: bool) -> Option<String> {
+    let mut edited = text.to_owned();
+    let mut field = egui::TextEdit::singleline(&mut edited)
+        .desired_width(170.0)
+        .hint_text("例: ctrl+shift+f13");
+    if !valid && !text.is_empty() {
+        field = field.text_color(ui.visuals().error_fg_color);
+    }
+    ui.add(field).on_hover_text(
+        "ctrl / shift / alt / win と、a〜z、0〜9、f1〜f24、enter、space、arrowup などを + でつなぎます",
+    );
+    (edited != text).then_some(edited)
+}
+
 fn parse_key(text: &str) -> Option<Action> {
     text.parse()
         .ok()
@@ -809,17 +964,7 @@ fn button_editor(
         (None, Action::Key { .. }) => action.to_string(),
         _ => return,
     };
-    let mut edited = text.clone();
-    let mut field = egui::TextEdit::singleline(&mut edited)
-        .desired_width(170.0)
-        .hint_text("例: ctrl+shift+f13");
-    if parse_key(&text).is_none() && !text.is_empty() {
-        field = field.text_color(ui.visuals().error_fg_color);
-    }
-    ui.add(field).on_hover_text(
-        "ctrl / shift / alt / win と、a〜z、0〜9、f1〜f24、enter、space、arrowup などを + でつなぎます",
-    );
-    if edited != text {
+    if let Some(edited) = key_field(ui, &text, parse_key(&text).is_some()) {
         if let Some(parsed) = parse_key(&edited) {
             *action = parsed;
         }

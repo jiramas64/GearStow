@@ -2,9 +2,10 @@ mod keyboard;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rustpulsar_core::keyboard::{KeyboardDevice, discover_keyboards};
+use rustpulsar_core::keychron::keycodes;
 use rustpulsar_core::{
-    Action, Button, Capabilities, Connection, Device, DpiStage, Led, LedMode, LiftOff, Rgb,
-    Session, Settings, discover, open_responsive,
+    Access, Action, Button, Capabilities, Connection, Device, DpiStage, Layer, LayerChange,
+    LayerMap, Led, LedMode, LiftOff, Rgb, Session, Settings, discover, open_responsive,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -48,6 +49,9 @@ enum Command {
         /// プロファイル番号
         number: u8,
     },
+    /// レイヤーの割り当てを表示・変更する (Keychron Nape Pro)
+    #[command(after_help = LAYER_HELP)]
+    Layer(LayerArgs),
     /// 全プロファイルの設定をファイルに保存する
     Export { file: PathBuf },
     /// 保存したファイルから設定を復元する
@@ -114,6 +118,70 @@ struct SetArgs {
     button: Vec<(Button, Action)>,
 }
 
+const LAYER_HELP: &str = "\
+ボタン: 01 02 03 04 m1 m2 press (ダイヤルを押す) ccw (左に回す) cw (右に回す)
+
+動作:
+  disabled transparent
+  left right middle back forward double-click
+  scroll-up scroll-down scroll-left scroll-right scroll-hold gesture-hold
+  dpi-loop dpi-up dpi-down dpi-custom polling-loop polling-next polling-prev
+  orientation-loop orientation:90
+  layer-hold:1 layer-toggle:1 layer-switch:1 macro:0
+  play-pause next-track prev-track stop mute volume-up volume-down
+  browser-back browser-forward browser-refresh
+  pointer-up pointer-down pointer-left pointer-right
+  キー入力は ctrl+c や f13 のように書く (矢印キーは arrowleft など)
+
+例: rpulsar layer 1 --assign 03=ctrl+c --assign cw=scroll-down";
+
+#[derive(Args)]
+struct LayerArgs {
+    /// レイヤーの番号 (0〜7。公式ドライバーと同じ) か base
+    #[arg(value_name = "番号")]
+    layer: String,
+    /// 割り当て。例: 03=ctrl+c (複数指定可)
+    #[arg(long, value_parser = parse_assignment, value_name = "ボタン=動作")]
+    assign: Vec<(String, u16)>,
+    /// 本体の向き (45 度単位)
+    #[arg(long, value_name = "度")]
+    orientation: Option<u16>,
+}
+
+impl LayerArgs {
+    fn index(&self) -> Result<usize> {
+        if self.layer.eq_ignore_ascii_case("base") {
+            return Ok(0);
+        }
+        match self.layer.parse::<usize>() {
+            Ok(n) if n < 8 => Ok(n + 1),
+            _ => Err("レイヤーは 0〜7 か base で指定してください".into()),
+        }
+    }
+
+    fn changes(&self, layer: usize) -> Vec<LayerChange> {
+        let assign = self
+            .assign
+            .iter()
+            .map(|(control, code)| LayerChange::Assign {
+                layer,
+                control: control.clone(),
+                code: *code,
+            });
+        let degrees = self.orientation;
+        let orientation = degrees.map(|degrees| LayerChange::Orientation { layer, degrees });
+        assign.chain(orientation).collect()
+    }
+}
+
+fn parse_assignment(s: &str) -> std::result::Result<(String, u16), String> {
+    let (control, action) = s
+        .split_once('=')
+        .ok_or("ボタン=動作 の形で指定してください")?;
+    let code = keycodes::parse(action).ok_or_else(|| format!("不明な動作: {action}"))?;
+    Ok((control.to_ascii_lowercase(), code))
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum Switch {
     On,
@@ -155,6 +223,8 @@ struct Backup {
     model: String,
     model_id: Option<String>,
     profiles: Vec<Settings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layers: Option<LayerMap>,
 }
 
 fn main() -> ExitCode {
@@ -190,10 +260,11 @@ fn run(cli: Cli) -> Result<()> {
     };
     // 片方が寝ていると、もう片方に書き込んでしまう。同じメーカーの接続口が
     // 並ぶのは 1 台を充電しながら使っているときなので、止めない
-    let writes = matches!(
-        command,
-        Command::Set(_) | Command::Profile { .. } | Command::Import { .. }
-    );
+    let writes = match &command {
+        Command::Set(_) | Command::Profile { .. } | Command::Import { .. } => true,
+        Command::Layer(args) => !args.changes(0).is_empty(),
+        _ => false,
+    };
     if writes
         && targets
             .iter()
@@ -204,6 +275,14 @@ fn run(cli: Cli) -> Result<()> {
         );
     }
     let mut mouse = open_when_awake(targets)?;
+    let access = mouse.info().access;
+    if writes && targets.len() > 1 && matches!(access, Access::ReadOnly | Access::NoOnboardMemory) {
+        return Err(format!(
+            "{} の設定は変更できません。ほかのマウスを変更するときは、list で番号を確認し、-d で指定してください",
+            mouse.info().name
+        )
+        .into());
+    }
 
     match command {
         Command::List | Command::Keyboard(_) => unreachable!("処理済み"),
@@ -243,8 +322,31 @@ fn run(cli: Cli) -> Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&after)?);
             } else {
-                println!("プロファイル {} を更新しました", profile + 1);
+                if mouse.capabilities().profiles > 1 {
+                    println!("プロファイル {} を更新しました", profile + 1);
+                } else {
+                    println!("設定を更新しました");
+                }
                 print_settings(&after, mouse.capabilities());
+            }
+        }
+        Command::Layer(args) => {
+            let index = args.index()?;
+            let changes = args.changes(index);
+            if !changes.is_empty() {
+                mouse.write_layers(&changes)?;
+            }
+            let map = mouse
+                .read_layers()?
+                .ok_or("この機種にレイヤーはありません")?;
+            let layer = map.layers.get(index).ok_or("そのレイヤーはありません")?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(layer)?);
+            } else {
+                if !changes.is_empty() {
+                    println!("レイヤーを更新しました");
+                }
+                print_layer(&layer.name, layer);
             }
         }
         Command::Profile { number } => {
@@ -259,6 +361,7 @@ fn run(cli: Cli) -> Result<()> {
                 model: mouse.info().name.clone(),
                 model_id: mouse.info().model_id.clone(),
                 profiles,
+                layers: mouse.read_layers()?,
             };
             std::fs::write(&file, serde_json::to_string_pretty(&backup)?)?;
             println!("{} に保存しました", file.display());
@@ -278,7 +381,16 @@ fn run(cli: Cli) -> Result<()> {
                     .write_settings(i as u8, settings)
                     .map_err(|e| format!("プロファイル {}: {e}", i + 1))?;
             }
-            println!("{} 個のプロファイルを復元しました", backup.profiles.len());
+            if let (Some(saved), Some(now)) = (&backup.layers, mouse.read_layers()?) {
+                mouse
+                    .write_layers(&saved.changes_from(&now))
+                    .map_err(|e| format!("レイヤー: {e}"))?;
+            }
+            if mouse.capabilities().profiles > 1 {
+                println!("{} 個のプロファイルを復元しました", backup.profiles.len());
+            } else {
+                println!("設定を復元しました");
+            }
         }
         Command::Dump { len } => {
             for (n, row) in mouse.dump(0, len)?.chunks(16).enumerate() {
@@ -344,6 +456,7 @@ fn get(mouse: &mut Session, profile: Option<u8>, json: bool) -> Result<()> {
     let profile = target_profile(mouse, profile)?;
     let battery = mouse.battery()?;
     let settings = mouse.read_settings(profile)?;
+    let layers = mouse.read_layers()?;
     let info = mouse.info();
     if json {
         #[derive(Serialize)]
@@ -353,6 +466,8 @@ fn get(mouse: &mut Session, profile: Option<u8>, json: bool) -> Result<()> {
             active_profile: u8,
             profile: u8,
             settings: Settings,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            layers: Option<LayerMap>,
         }
         let out = Output {
             device: info,
@@ -360,6 +475,7 @@ fn get(mouse: &mut Session, profile: Option<u8>, json: bool) -> Result<()> {
             active_profile: active + 1,
             profile: profile + 1,
             settings,
+            layers,
         };
         println!("{}", serde_json::to_string_pretty(&out)?);
         return Ok(());
@@ -379,14 +495,52 @@ fn get(mouse: &mut Session, profile: Option<u8>, json: bool) -> Result<()> {
         .map(|mv| format!("、{:.2} V", f32::from(mv) / 1000.0))
         .unwrap_or_default();
     println!("電池: {}%{charging}{volts}", battery.percent);
-    let mark = if profile == active {
-        " (使用中)"
-    } else {
-        ""
-    };
-    println!("プロファイル {}{mark}", profile + 1);
+    if mouse.capabilities().profiles > 1 {
+        let mark = if profile == active {
+            " (使用中)"
+        } else {
+            ""
+        };
+        println!("プロファイル {}{mark}", profile + 1);
+    }
     print_settings(&settings, mouse.capabilities());
+    if let Some(map) = &layers {
+        print_layers(map);
+    }
     Ok(())
+}
+
+/// 内容が同じレイヤーはまとめて表示する。
+fn print_layers(map: &LayerMap) {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (i, layer) in map.layers.iter().enumerate() {
+        let same = groups.iter_mut().find(|group| {
+            let first = &map.layers[group[0]];
+            (first.orientation, &first.assignments) == (layer.orientation, &layer.assignments)
+        });
+        match same {
+            Some(group) => group.push(i),
+            None => groups.push(vec![i]),
+        }
+    }
+    for group in groups {
+        let names: Vec<_> = group
+            .iter()
+            .map(|&i| {
+                let mark = if i == map.active { " (使用中)" } else { "" };
+                format!("{}{mark}", map.layers[i].name)
+            })
+            .collect();
+        print_layer(&names.join("、"), &map.layers[group[0]]);
+    }
+}
+
+fn print_layer(name: &str, layer: &Layer) {
+    println!("{name}");
+    println!("  向き: {}°", layer.orientation);
+    for a in &layer.assignments {
+        println!("  {}: {}", a.control, a.action);
+    }
 }
 
 fn print_settings(s: &Settings, caps: &Capabilities) {

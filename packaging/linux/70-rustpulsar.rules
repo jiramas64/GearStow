@@ -17,5 +17,7 @@ ATTRS{idVendor}=="25a7", ATTRS{idProduct}=="fa7b|fa7c", TAG+="uaccess"
 ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c0??|c5??", TAG+="uaccess"
 # RongYuan 製の磁気スイッチキーボード
 ATTRS{idVendor}=="3151", TAG+="uaccess"
+# Keychron Nape Pro (USB 直結)
+ATTRS{idVendor}=="3434", ATTRS{idProduct}=="0440", TAG+="uaccess"
 
 LABEL="rustpulsar_end"

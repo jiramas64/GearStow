@@ -6,18 +6,23 @@
 pub mod protocol;
 
 use crate::driver::{Device, Driver, Mouse};
-use crate::hid::{HidChannel, HidInterface};
+use crate::hid::{Channel, HidChannel, HidInterface};
+use crate::lock::DeviceLock;
 use crate::model::{
     Access, Battery, Capabilities, Connection, DeviceInfo, DpiSettings, DpiStage, Settings,
 };
 use crate::{Error, Result};
-use protocol::{DIRECT, Link, c, q};
+use protocol::{DIRECT, Link, c, q, read_paired};
 use std::time::Duration;
 
 const VID: u16 = 0x046d;
 const USAGE_PAGE: u16 = 0xff00;
 const USAGE_SHORT: u16 = 1;
 const USAGE_LONG: u16 = 2;
+const BOLT_RECEIVER: u16 = 0xc548;
+const RECEIVER_SLOTS: u8 = 6;
+/// 何番につながっているか、まだレシーバーに尋ねていない。
+const UNRESOLVED: u8 = 0;
 
 pub struct HidppDriver;
 
@@ -34,11 +39,12 @@ impl Driver for HidppDriver {
         };
         collection(USAGE_LONG)
             .filter_map(|long| {
-                let index = match long.pid >> 8 {
-                    0xc0 => DIRECT,
-                    // LIGHTSPEED レシーバーのマウスは 1 番。複数台を登録できる
-                    // Unifying などの 2 番以降は扱わない
-                    0xc5 => 1,
+                let index = match (long.pid, long.pid >> 8) {
+                    (BOLT_RECEIVER, _) => UNRESOLVED,
+                    (_, 0xc0) => DIRECT,
+                    // LIGHTSPEED レシーバーのマウスは 1 番。Unifying の 2 番以降は、
+                    // 実機が無く確かめられないので扱わない
+                    (_, 0xc5) => 1,
                     _ => return None, // キーボードなど
                 };
                 let short = collection(USAGE_SHORT)
@@ -53,17 +59,62 @@ impl Driver for HidppDriver {
             .collect()
     }
 
-    fn open(&self, device: &Device) -> Result<Box<dyn Mouse>> {
-        let [long, short] = &device.interfaces[..] else {
-            return Err(Error::NotFound);
-        };
-        let link = Link::new(
-            Box::new(HidChannel::open(long)?),
-            Box::new(HidChannel::open(short)?),
-            device.index,
-        );
-        Ok(Box::new(HidppMouse::connect(link, long.pid)?))
+    fn resolve(&self, device: Device) -> Vec<Device> {
+        if device.index != UNRESOLVED {
+            return vec![device];
+        }
+        let paired = DeviceLock::acquire(Duration::from_secs(5)).and_then(|_lock| {
+            let (mut long, mut short) = open_channels(&device)?;
+            paired_mice(&mut long, &mut short)
+        });
+        match paired {
+            Ok(mice) => mice
+                .into_iter()
+                .map(|(index, name)| Device {
+                    index,
+                    name,
+                    ..device.clone()
+                })
+                .collect(),
+            // 一覧から消さずに残し、理由は接続したときに伝える
+            Err(_) => vec![device],
+        }
     }
+
+    fn open(&self, device: &Device) -> Result<Box<dyn Mouse>> {
+        let (mut long, mut short) = open_channels(device)?;
+        let index = match device.index {
+            UNRESOLVED => {
+                let mice = paired_mice(&mut long, &mut short)?;
+                mice.first().ok_or(Error::NotFound)?.0
+            }
+            index => index,
+        };
+        let link = Link::new(Box::new(long), Box::new(short), index);
+        let pid = device.interfaces[0].pid;
+        Ok(Box::new(HidppMouse::connect(link, pid)?))
+    }
+}
+
+fn open_channels(device: &Device) -> Result<(HidChannel, HidChannel)> {
+    let [long, short] = &device.interfaces[..] else {
+        return Err(Error::NotFound);
+    };
+    Ok((HidChannel::open(long)?, HidChannel::open(short)?))
+}
+
+/// Bolt レシーバーに登録されているマウスの (番号, 名前)。
+fn paired_mice(long: &mut dyn Channel, short: &mut dyn Channel) -> Result<Vec<(u8, String)>> {
+    let mut mice = Vec::new();
+    for slot in 1..=RECEIVER_SLOTS {
+        // 2: マウス、8: トラックボール
+        if let Some(paired) = read_paired(long, short, slot)?
+            && matches!(paired.kind, 2 | 8)
+        {
+            mice.push((slot, display_name(&paired.name)));
+        }
+    }
+    Ok(mice)
 }
 
 /// 初代 Superlight が名乗る名前。旧機種と紛らわしいので表示では使わない。
@@ -72,7 +123,8 @@ const SUPERLIGHT: &str = "PRO X Wireless";
 fn display_name(reported: &str) -> String {
     match reported.trim() {
         SUPERLIGHT => "Logitech G PRO X SUPERLIGHT".into(),
-        name => format!("Logitech {name}"),
+        // レシーバーは「Logi M650」のような短い名前を覚えている
+        name => format!("Logitech {}", name.strip_prefix("Logi ").unwrap_or(name)),
     }
 }
 
@@ -169,7 +221,11 @@ impl HidppMouse {
                     }
                 })
             }
-            _ => None,
+            Some(_) => None,
+            None => {
+                info.access = Access::NoOnboardMemory;
+                None
+            }
         };
         Ok(Self {
             link,
@@ -604,7 +660,6 @@ impl Mouse for HidppMouse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hid::Channel;
     use std::collections::{HashMap, VecDeque};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -855,6 +910,93 @@ mod tests {
         fake.lock().unwrap().online = true;
         fake.lock().unwrap().replies.insert((0x0005, 2), vec![0]);
         assert!(matches!(connect(&fake, 1), Err(Error::NotFound)));
+    }
+
+    /// M650 が 2 番に、キーボードが 4 番に登録された Bolt レシーバー。
+    #[derive(Clone, Default)]
+    struct Receiver {
+        long: Arc<Mutex<VecDeque<Vec<u8>>>>,
+        short: Arc<Mutex<VecDeque<Vec<u8>>>>,
+        is_long: bool,
+    }
+
+    impl Channel for Receiver {
+        fn write(&mut self, r: &[u8]) -> Result<()> {
+            assert!(!self.is_long);
+            // 登録情報の読み取り以外は送らないこと
+            assert_eq!(r[..4], [0x10, 0xff, 0x83, 0xb5]);
+            let mut reply = vec![0x11, 0xff, 0x83, 0xb5, r[4]];
+            match r[4] {
+                // 実機の応答。通し番号は伏せた
+                0x52 => reply.extend([0x02, 0x2a, 0xb0, 0xfc]),
+                0x62 => reply.extend(b"\x01\x09Logi M650"),
+                0x54 => reply.push(0x01),
+                0x64 => reply.extend(b"\x01\x04Keys"),
+                _ => {
+                    let error = vec![0x10, 0xff, 0x8f, 0x83, 0xb5, 8, 0];
+                    self.short.lock().unwrap().push_back(error);
+                    return Ok(());
+                }
+            }
+            reply.resize(20, 0);
+            let mut long = self.long.lock().unwrap();
+            // マウスからの通知が割り込んでも取り違えないこと
+            long.push_back(vec![0x11, 2, 0, 0x1b, 4, 5]);
+            long.push_back(reply);
+            Ok(())
+        }
+
+        fn read(&mut self, buf: &mut [u8], _: Duration) -> Result<Option<usize>> {
+            let queue = if self.is_long {
+                &self.long
+            } else {
+                &self.short
+            };
+            Ok(queue.lock().unwrap().pop_front().map(|r| {
+                buf[..r.len()].copy_from_slice(&r);
+                r.len()
+            }))
+        }
+    }
+
+    #[test]
+    fn lists_only_mice_on_a_bolt_receiver() {
+        let mut short = Receiver::default();
+        let mut long = Receiver {
+            is_long: true,
+            ..short.clone()
+        };
+        let mice = paired_mice(&mut long, &mut short).unwrap();
+        assert_eq!(mice, [(2, "Logitech M650".to_owned())]);
+    }
+
+    #[test]
+    fn mouse_without_onboard_memory_is_display_only() {
+        // 実機 (Signature M650) の応答
+        let fake = superlight();
+        {
+            let mut f = fake.lock().unwrap();
+            f.replies
+                .retain(|(id, _), _| !matches!(id, 0x8100 | 0x8060));
+            f.replies.extend([
+                ((0x0005, 1), b"Signature M650".to_vec()),
+                ((0x1004, 0), vec![0x0f, 0x02]),
+                ((0x1004, 1), vec![20, 2, 0, 0]),
+                ((0x2201, 1), vec![0, 0x01, 0x90, 0xe0, 0x64, 0x0f, 0xa0]),
+                ((0x2201, 2), vec![0, 0x03, 0xe8, 0x03, 0xe8]),
+            ]);
+        }
+        let mut mouse = connect(&fake, 2).unwrap();
+        assert_eq!(mouse.info().name, "Logitech Signature M650");
+        assert_eq!(mouse.info().access, Access::NoOnboardMemory);
+        assert_eq!(mouse.battery().unwrap().percent, 20);
+        let s = mouse.read_settings(0).unwrap();
+        assert_eq!((dpi(&s), s.polling_hz), ((vec![1000], 0), None));
+        let change = want(None, &[800], 0);
+        assert!(matches!(
+            mouse.write_settings(0, &change),
+            Err(Error::ReadOnly)
+        ));
     }
 
     #[test]

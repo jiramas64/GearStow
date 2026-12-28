@@ -233,6 +233,82 @@ impl Link {
     }
 }
 
+/// Bolt レシーバーに登録された機器。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paired {
+    /// 1: キーボード、2: マウス、8: トラックボールなど。
+    pub kind: u8,
+    pub name: String,
+}
+
+/// Bolt レシーバーの `slot` 番に登録された機器を返す。空きなら `None`。
+/// 答えるのはレシーバーなので、機器が休止中でも読める。
+pub fn read_paired(
+    long: &mut dyn Channel,
+    short: &mut dyn Channel,
+    slot: u8,
+) -> Result<Option<Paired>> {
+    let Some(r) = read_receiver(long, short, [0x50 + slot, 0])? else {
+        return Ok(None);
+    };
+    let kind = r[0] & 0x0f;
+    let name = match read_receiver(long, short, [0x60 + slot, 1])? {
+        // r[1] は長さ。長い名前の続きは別に読む必要があるが、見分けるには足りる
+        Some(r) => {
+            let len = usize::from(r[1]).min(r.len() - 2);
+            String::from_utf8_lossy(&r[2..2 + len]).into_owned()
+        }
+        None => String::new(),
+    };
+    Ok(Some(Paired { kind, name }))
+}
+
+/// レシーバーの登録情報 (レジスター 0xb5) を読む。項目が無ければ `None`。
+/// 返すのは項目番号より後ろ。
+fn read_receiver<'a>(
+    long: &'a mut dyn Channel,
+    short: &'a mut dyn Channel,
+    item: [u8; 2],
+) -> Result<Option<[u8; 15]>> {
+    const READ_LONG: u8 = 0x83;
+    const PAIRING: u8 = 0xb5;
+    const NO_SUCH_DEVICE: u8 = 8;
+    let request = [SHORT_ID, DIRECT, READ_LONG, PAIRING, item[0], item[1], 0];
+    let mut buf = [0u8; 64];
+    for _ in 0..ATTEMPTS {
+        while long.read(&mut buf, Duration::ZERO)?.is_some() {}
+        while short.read(&mut buf, Duration::ZERO)?.is_some() {}
+        short.write(&request)?;
+        let deadline = Instant::now() + REPLY_TIMEOUT;
+        while Instant::now() < deadline {
+            // エラーは短い形式、内容は長い形式で届く
+            for channel in [&mut *short, &mut *long] {
+                let Some(n) = channel.read(&mut buf, Duration::from_millis(2))? else {
+                    continue;
+                };
+                match buf[..n] {
+                    [_, DIRECT, 0x8f, READ_LONG, PAIRING, NO_SUCH_DEVICE, ..] => return Ok(None),
+                    [_, DIRECT, 0x8f, READ_LONG, PAIRING, status, ..] => {
+                        return Err(Error::Rejected {
+                            command: PAIRING,
+                            status,
+                        });
+                    }
+                    [LONG_ID, DIRECT, READ_LONG, PAIRING, i, ref body @ ..]
+                        if i == item[0] && body.len() >= 15 =>
+                    {
+                        let mut reply = [0; 15];
+                        reply.copy_from_slice(&body[..15]);
+                        return Ok(Some(reply));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Err(Error::Timeout(PAIRING))
+}
+
 /// `request` への応答なら解釈する。無関係なレポートは `None`。
 fn parse(request: &[u8; LONG_LEN], reply: &[u8]) -> Option<Result<Params>> {
     let (&[id, index, kind, a, b, ..], [_, want_index, feature, call, ..]) = (reply, *request)

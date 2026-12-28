@@ -5,6 +5,7 @@
 //! - [`hid`][]: HID の列挙と送受信
 //! - [`pulsar`][]: Pulsar (Nordic 系 17 バイトプロトコル) の実装
 //! - [`logitech`][]: Logitech (HID++ 2.0) の実装
+//! - [`keychron`][]: Keychron Nape Pro の実装
 //! - [`keyboard`][]: キーボードの抽象
 //! - [`rongyuan`][]: 磁気スイッチキーボード (RongYuan 製ファームウェア) の実装
 //!
@@ -16,6 +17,7 @@ pub mod driver;
 mod error;
 pub mod hid;
 pub mod keyboard;
+pub mod keychron;
 pub mod keys;
 mod lock;
 pub mod logitech;

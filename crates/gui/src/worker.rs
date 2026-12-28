@@ -6,8 +6,8 @@ use rustpulsar_core::keyboard::{
     KeyCap, KeyTrigger, KeyboardDevice, KeyboardSession, TriggerLimits, discover_keyboards,
 };
 use rustpulsar_core::{
-    Battery, Capabilities, Device, DeviceInfo, Error, Result, Session, Settings, discover,
-    open_responsive,
+    Battery, Capabilities, Device, DeviceInfo, Error, LayerChange, LayerMap, Result, Session,
+    Settings, discover, open_responsive,
 };
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -38,6 +38,7 @@ pub enum Request {
         device: Target,
         profile: u8,
         changes: Settings,
+        layers: Vec<LayerChange>,
     },
     Activate {
         device: Target,
@@ -97,6 +98,7 @@ pub struct Snapshot {
     pub active_profile: u8,
     pub profile: u8,
     pub settings: Settings,
+    pub layers: Option<LayerMap>,
 }
 
 pub fn spawn(ctx: egui::Context) -> (Sender<Request>, Receiver<Event>) {
@@ -199,8 +201,19 @@ fn handle(request: Request, emit: &impl Fn(Event)) -> Result<()> {
             device,
             profile,
             changes,
+            layers,
         } => {
             let mut mouse = open(device, emit)?;
+            if !layers.is_empty()
+                && let Err(e) = mouse.write_layers(&layers)
+            {
+                // 一部だけ書けているかもしれないので、実際の状態を見せる
+                if !matches!(e, Error::Invalid(_)) {
+                    load(&mut mouse, Some(profile), emit)?;
+                }
+                emit(Event::Failed(e));
+                return Ok(());
+            }
             match mouse.write_settings(profile, &changes) {
                 Ok(()) => {
                     emit(Event::Applied);
@@ -267,6 +280,7 @@ fn load(mouse: &mut Session, profile: Option<u8>, emit: &impl Fn(Event)) -> Resu
     let snapshot = Snapshot {
         battery: mouse.battery()?,
         settings: mouse.read_settings(profile)?,
+        layers: mouse.read_layers()?,
         info: mouse.info().clone(),
         caps: mouse.capabilities().clone(),
         active_profile,

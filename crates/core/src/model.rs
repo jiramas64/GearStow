@@ -23,6 +23,8 @@ pub enum Access {
     ReadOnly,
     /// PC 側のソフトが制御していて、本体に保存した設定が使われていない。
     SoftwareControlled,
+    /// 本体に設定を保存する機能がなく、変えても残らない。
+    NoOnboardMemory,
     /// 書き込めるはずだが実機で確かめておらず、利用者がまだ有効にしていない。
     Locked,
 }
@@ -39,6 +41,9 @@ impl Access {
                 Some("未知の機種のため読み取り専用です。表示内容は正しくない可能性があります")
             }
             Access::Locked => Some("書き込みはまだ無効です"),
+            Access::NoOnboardMemory => Some(
+                "このマウスには設定を本体に保存する機能がないため、変更には対応していません。いま効いている値を表示しています",
+            ),
             Access::ReadOnly => Some("この機器は表示のみの対応です。設定は変更できません"),
         }
     }
@@ -83,6 +88,8 @@ pub struct Capabilities {
     /// ドングルにつないだときに効く。
     pub link_max_polling: u32,
     pub max_dpi_stages: usize,
+    /// DPI の段を増やしたり減らしたりできない。
+    pub fixed_dpi_stages: bool,
     pub dpi_min: u32,
     pub dpi_max: u32,
     pub dpi_step: u32,
@@ -147,6 +154,73 @@ impl Settings {
                 .collect(),
         }
     }
+}
+
+/// レイヤーごとの割り当て。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayerMap {
+    /// 使用中のレイヤー。`layers` の番号。
+    pub active: usize,
+    pub layers: Vec<Layer>,
+}
+
+impl LayerMap {
+    /// `base` から変わった項目だけを取り出す。
+    pub fn changes_from(&self, base: &LayerMap) -> Vec<LayerChange> {
+        let mut changes = Vec::new();
+        for (layer, (new, old)) in self.layers.iter().zip(&base.layers).enumerate() {
+            if new.orientation != old.orientation {
+                changes.push(LayerChange::Orientation {
+                    layer,
+                    degrees: new.orientation,
+                });
+            }
+            for (new, old) in new.assignments.iter().zip(&old.assignments) {
+                if new.code != old.code {
+                    changes.push(LayerChange::Assign {
+                        layer,
+                        control: new.id.clone(),
+                        code: new.code,
+                    });
+                }
+            }
+        }
+        changes
+    }
+}
+
+/// レイヤーの 1 項目の変更。`layer` は [`LayerMap::layers`] の番号。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayerChange {
+    Orientation {
+        layer: usize,
+        degrees: u16,
+    },
+    Assign {
+        layer: usize,
+        /// [`Assignment::id`]
+        control: String,
+        code: u16,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layer {
+    pub name: String,
+    /// 本体をどの向きに置いて使うか (度)。
+    pub orientation: u16,
+    pub assignments: Vec<Assignment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assignment {
+    /// CLI で使う短い名前。
+    pub id: String,
+    /// ボタンやダイヤルの名前。
+    pub control: String,
+    /// 本体での番号。
+    pub code: u16,
+    pub action: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

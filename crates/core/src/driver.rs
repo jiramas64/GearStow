@@ -2,8 +2,8 @@
 
 use crate::hid::{self, HidInterface};
 use crate::lock::DeviceLock;
-use crate::model::{Battery, Capabilities, DeviceInfo, Settings};
-use crate::{Error, Result, logitech, pulsar};
+use crate::model::{Battery, Capabilities, DeviceInfo, LayerChange, LayerMap, Settings};
+use crate::{Error, Result, keychron, logitech, pulsar};
 use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
@@ -16,6 +16,12 @@ pub trait Driver: Send + Sync {
     /// 全インターフェースを渡すので、HID++ のように 1 台が複数コレクションに
     /// またがる方式や、1 ドングルに複数台ぶら下がる方式も表現できる。
     fn detect(&self, interfaces: &[HidInterface]) -> Vec<Device>;
+
+    /// 検出したデバイスを、実際につながっているものに置き換える。何台つながって
+    /// いるかをレシーバーに尋ねる必要がある方式だけが実装する。
+    fn resolve(&self, device: Device) -> Vec<Device> {
+        vec![device]
+    }
 
     fn open(&self, device: &Device) -> Result<Box<dyn Mouse>>;
 }
@@ -32,6 +38,14 @@ pub trait Mouse: Send {
     /// `Some` の項目のうち現在値と違うものだけ書き、読み戻して照合する。
     /// 使用中のプロファイルは変えずに戻る。
     fn write_settings(&mut self, profile: u8, settings: &Settings) -> Result<()>;
+    /// レイヤーごとの割り当て。レイヤーの無い機種では `None`。
+    fn read_layers(&mut self) -> Result<Option<LayerMap>> {
+        Ok(None)
+    }
+    /// 現在値と違う項目だけを書き、読み戻して照合する。
+    fn write_layers(&mut self, _changes: &[LayerChange]) -> Result<()> {
+        Err(Error::Unsupported("レイヤーの割り当て"))
+    }
     /// 解析用の生メモリ読み出し。
     fn dump(&mut self, _start: u16, _len: u16) -> Result<Vec<u8>> {
         Err(Error::Unsupported("メモリダンプ"))
@@ -103,7 +117,11 @@ impl DerefMut for Session {
 
 /// 有効なドライバの一覧。**新しいメーカーはここに足す。**
 pub fn drivers() -> &'static [&'static dyn Driver] {
-    &[&pulsar::PulsarDriver, &logitech::HidppDriver]
+    &[
+        &pulsar::PulsarDriver,
+        &logitech::HidppDriver,
+        &keychron::NapeDriver,
+    ]
 }
 
 /// 応答する最初のデバイスに接続し、その番号とともに返す。
@@ -127,6 +145,9 @@ pub fn discover() -> Result<Vec<Device>> {
     let interfaces = hid::enumerate()?;
     Ok(drivers()
         .iter()
-        .flat_map(|d| d.detect(&interfaces))
+        .flat_map(|driver| {
+            let found = driver.detect(&interfaces).into_iter();
+            found.flat_map(|device| driver.resolve(device))
+        })
         .collect())
 }

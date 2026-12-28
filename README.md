@@ -3,6 +3,7 @@
 Pulsar のゲーミングマウスを、ブラウザを使わずに設定するツールです。
 電池残量の確認と設定変更を、CLI (`rpulsar`) と GUI (`rpulsar-gui`) の両方で行えます。
 Logitech G PRO X SUPERLIGHT の DPI とポーリングレートの変更、その他の Logitech マウスの電池残量などの表示もできます。
+Keychron Nape Pro (USB 接続) の DPI、ポーリングレート、レイヤーごとの割り当ても変更できます。
 磁気スイッチキーボード (Attack Shark R85 HE、MonsGeek FUN60 MAX) のラピッドトリガーなども調整できます。
 通信は OS 標準の HID ドライバ経由なので、ドライバのインストールも管理者権限も不要です。
 
@@ -44,13 +45,30 @@ X3 の CrazyLight ではないモデル (`3710:3409` など) や Xlite V4 は、
 | G PRO X SUPERLIGHT (有線) | `046d:c094` | **実機で読み書きとも確認済み** (ファームウェア MPM 25.02.B0023) |
 | 同 LIGHTSPEED レシーバー | `046d:c547` | **実機で読み書きとも確認済み** |
 | その他の LIGHTSPEED レシーバー | `046d:c5xx` | 実機未確認。変更できるかどうかは、つながっているマウスで決まる |
+| Signature M650 (Logi Bolt レシーバー) | `046d:c548` | **実機で表示を確認済み** (ファームウェア RBM 16.10.B0014)。設定を本体に保存する機能が無いため、変更はできない |
+| Logi Bolt のその他のマウス | `046d:c548` | 実機未確認。表示のみ |
 | HID++ 2.0 に対応したその他のマウス | `046d:c0xx` | 実機未確認。表示のみ |
 
 - G PRO X SUPERLIGHT 2 など新しい世代は機能の番号が違うため、DPI とポーリングレートは表示されない見込みです
-- 複数台を登録できるレシーバー (Unifying など) では、1 番目に登録された機器だけを見ます
+- Logi Bolt レシーバーでは、登録されているマウスがすべて一覧に出ます。Unifying レシーバーでは、1 番目に登録された機器だけを見ます
 - Bluetooth 接続には対応していません
 - G HUB などのソフトがマウスを制御している間は変更できません
 - 工場出荷時に無効のプロファイル (2〜5) は、編集はできますが、使用するプロファイルに選ぶことはできません
+
+### Keychron
+
+| 接続 | USB ID | 状態 |
+|---|---|---|
+| Nape Pro (USB) | `3434:0440` | **実機で読み書きとも確認済み** (ファームウェア 1.2.3)。電源を切っても割り当ては残る。1.3.0 まではベータ |
+
+電池残量を表示し、DPI (5 段)、ポーリングレート、レイヤーごとの向きとボタン・ダイヤルの割り当てを表示・変更します。
+
+- 無線の受信機と Bluetooth には対応していません。USB ケーブルでつないでください
+- 上記以外のファームウェアでは、命令の意味が違う恐れがあるため何も表示しません
+- レイヤーの番号は公式ドライバーに合わせています。「ベース」は公式ドライバーの画面に出ないレイヤーです
+- スリープの時間、ボタンの同時押し、短押しと長押しの使い分け、ジェスチャー、マクロの設定には対応していません (すでにある設定はそのまま残ります)
+- 意味の分かっている動作だけを割り当てられます。番号の中には、ペアリングなどを始めるものがあるためです
+- 使用中のレイヤーから左クリックが無くなる変更は拒否します
 
 ### 磁気スイッチキーボード
 
@@ -164,6 +182,9 @@ rpulsar set --polling 1000 --lod 0.7 --debounce 2
 rpulsar set -p 3 --motion-sync on        # 使用中でないプロファイルも編集できる
 rpulsar set --button forward=ctrl+shift+f13 --button dpi=volume-up
 
+rpulsar layer 1                          # Nape Pro のレイヤー 1 の割り当て
+rpulsar layer 1 --assign 03=ctrl+c --assign cw=scroll-down --orientation 90
+
 rpulsar keyboard                         # キーボードのスイッチ設定
 rpulsar keyboard --key w,a,s,d           # 指定したキーだけ
 rpulsar keyboard set --key w,a,s,d --actuation 0.4 --rapid 0.1
@@ -178,8 +199,8 @@ rpulsar import backup.json               # 復元
 ```
 
 すべての項目は `rpulsar set --help` で確認できます。
-キーボードの項目は `rpulsar keyboard set --help` にあります。長さの単位は mm です。
-Pulsar と Logitech を同時につないでいるときは、変更するマウスを `-d 番号` で指定してください。
+Nape Pro のボタンと動作の名前は `rpulsar layer --help`、キーボードの項目は `rpulsar keyboard set --help` にあります。長さの単位は mm です。
+違うメーカーのマウスを同時につないでいるときは、変更するマウスを `-d 番号` で指定してください。
 
 ボタンの動作に使える名前:
 
@@ -231,11 +252,12 @@ Logitech では次の点が異なります。
 
 | 場所 | 内容 |
 |---|---|
-| [crates/core](crates/core) | 通信と設定のライブラリ。メーカー非依存の抽象と、Pulsar・Logitech・RongYuan (磁気スイッチキーボード) の実装 |
+| [crates/core](crates/core) | 通信と設定のライブラリ。メーカー非依存の抽象と、Pulsar・Logitech・Keychron Nape Pro・RongYuan (磁気スイッチキーボード) の実装 |
 | [crates/cli](crates/cli) | `rpulsar` |
 | [crates/gui](crates/gui) | `rpulsar-gui` (egui) |
 | [docs/protocol.md](docs/protocol.md) | 解析した Pulsar のプロトコルの仕様 |
 | [docs/protocol-logitech.md](docs/protocol-logitech.md) | Logitech (HID++ 2.0) のうち使っている部分 |
+| [docs/protocol-nape.md](docs/protocol-nape.md) | Keychron Nape Pro のうち使っている部分 |
 | [docs/protocol-rongyuan.md](docs/protocol-rongyuan.md) | 磁気スイッチキーボードのうち使っている部分 |
 | [docs/adding-a-driver.md](docs/adding-a-driver.md) | 他社製マウスへの対応方法 |
 
@@ -252,3 +274,5 @@ Logitech では次の点が異なります。
 - Linux カーネルへの [hid-pulsar パッチ](https://lkml.iu.edu/hypermail/linux/kernel/2603.2/07112.html) (Nikolas Koesling)
 - [libratbag](https://github.com/libratbag/libratbag) (Logitech HID++ 2.0)
 - [monsgeek-akko-linux](https://github.com/echtzeit-solutions/monsgeek-akko-linux) (RongYuan 製ファームウェアと、機種番号の一覧)
+- [Solaar](https://github.com/pwr-Solaar/Solaar) (Logi Bolt レシーバーの登録情報)
+- [nvalis/nape_pro](https://github.com/nvalis/nape_pro)、[kir4che/nape-pro-viewer](https://github.com/kir4che/nape-pro-viewer)、[Yucky39/nape-hud](https://github.com/Yucky39/nape-hud)、[Tymon3310/keychron-vial](https://github.com/Tymon3310/keychron-vial) (Keychron Nape Pro)

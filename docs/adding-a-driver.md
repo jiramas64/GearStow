@@ -10,19 +10,26 @@ CLI と GUI は `Driver` と `Mouse` の 2 つのトレイトだけを使って�
 
 ```rust
 pub fn drivers() -> &'static [&'static dyn Driver] {
-    &[&pulsar::PulsarDriver, &logitech::HidppDriver, &vendor::VendorDriver]
+    &[
+        &pulsar::PulsarDriver,
+        &logitech::HidppDriver,
+        &keychron::NapeDriver,
+        &vendor::VendorDriver,
+    ]
 }
 ```
 
 ### `Driver`
 
 - `detect` には全 HID コレクションの一覧が渡る。VID、PID、usage page で選んで `Device` を返す。ここでは通信しない
+- 1 つのレシーバーに複数台つながり、台数を尋ねる必要がある場合だけ `resolve` も実装する
 - `open` で通信を始め、機種を識別して `Mouse` を返す
 
 ### `Mouse`
 
 - 対応していない設定は `Settings` の該当項目を `None` にし、`Capabilities` も空にする。画面からその項目が消える
 - `write_settings` では、`Some` の項目のうち変わったものだけを書き、読み戻して照合する
+- レイヤーごとの割り当てがある機種では `read_layers` と `write_layers` も実装する
 - 識別できない機種では `DeviceInfo::access` を `UnknownModel` に、読み取りしか実装しないなら `ReadOnly` にする。どちらも画面での編集が無効になる
 - 実機で確かめていない機種では `DeviceInfo::beta` を `true` にする。画面に「ベータ」と表示される
 

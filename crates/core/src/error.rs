@@ -22,6 +22,8 @@ pub enum Error {
     Locked,
     #[error("書き込み後の読み戻しが一致しませんでした (キー: {0})")]
     VerifyKeys(String),
+    #[error("{0} の書き込み後の読み戻しが一致しませんでした。現在の設定を確認してください")]
+    NotStored(String),
     #[error("まだ対応していない機種です ({0})")]
     UnknownModel(String),
     #[error("この機種では未対応の設定です: {0}")]
